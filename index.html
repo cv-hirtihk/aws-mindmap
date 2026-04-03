@@ -1,0 +1,942 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AWS Mind Map — Interactive Cloud Explorer</title>
+<style>
+:root {
+  --bg-primary: #1a1a2e;
+  --bg-secondary: #16213e;
+  --bg-tertiary: #0f3460;
+  --text-primary: #e8e8e8;
+  --text-secondary: #b0b0b0;
+  --text-tertiary: #707070;
+  --border-primary: #555;
+  --border-secondary: #3a3a5c;
+  --border-tertiary: #2a2a4e;
+  --canvas-bg: #12122a;
+  --accent: #378ADD;
+  --shadow-color: rgba(0,0,0,0.4);
+}
+[data-theme="light"] {
+  --bg-primary: #ffffff;
+  --bg-secondary: #f8f9fa;
+  --bg-tertiary: #f0f1f3;
+  --text-primary: #1a1a2e;
+  --text-secondary: #555;
+  --text-tertiary: #999;
+  --border-primary: #ccc;
+  --border-secondary: #e0e0e0;
+  --border-tertiary: #eee;
+  --canvas-bg: #fafbfc;
+  --accent: #2968a8;
+  --shadow-color: rgba(0,0,0,0.1);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg-primary); transition: background 0.3s, color 0.3s; }
+#app { display: flex; flex-direction: column; height: 100vh; background: var(--bg-primary); overflow: hidden; transition: background 0.3s; }
+#topbar { display: flex; align-items: center; gap: 8px; padding: 10px 16px; border-bottom: 1px solid var(--border-tertiary); background: var(--bg-secondary); flex-shrink: 0; flex-wrap: wrap; transition: background 0.3s, border-color 0.3s; }
+#topbar-title { font-size: 15px; font-weight: 600; color: var(--text-primary); margin-right: 8px; letter-spacing: -0.3px; }
+#topbar-title span { color: var(--accent); }
+.search-wrap { position: relative; display: flex; align-items: center; }
+#search { padding: 6px 30px 6px 32px; border-radius: 8px; border: 1px solid var(--border-secondary); background: var(--bg-primary); color: var(--text-primary); font-size: 13px; font-family: inherit; width: 200px; outline: none; transition: border-color 0.2s, background 0.3s; }
+#search:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(55,138,221,0.15); }
+.search-icon { position: absolute; left: 10px; color: var(--text-tertiary); font-size: 13px; pointer-events: none; }
+#search-clear { position: absolute; right: 8px; color: var(--text-tertiary); font-size: 12px; cursor: pointer; background: none; border: none; display: none; padding: 2px; }
+#search-clear:hover { color: var(--text-primary); }
+.tb-btn { font-size: 14px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border-secondary); background: var(--bg-primary); color: var(--text-secondary); cursor: pointer; font-family: inherit; transition: all 0.15s; }
+.tb-btn:hover { background: var(--bg-tertiary); color: var(--text-primary); }
+.cat-btn { font-size: 11px; padding: 4px 12px; border-radius: 20px; border: 1px solid var(--border-secondary); background: var(--bg-primary); color: var(--text-secondary); cursor: pointer; font-family: inherit; white-space: nowrap; transition: all 0.2s; }
+.cat-btn:hover, .cat-btn.active { font-weight: 600; transform: translateY(-1px); }
+.cat-btn.active { box-shadow: 0 2px 8px var(--shadow-color); }
+#cat-filters { display: flex; gap: 5px; flex-wrap: wrap; }
+#node-count { font-size: 11px; color: var(--text-tertiary); margin-left: auto; white-space: nowrap; background: var(--bg-tertiary); padding: 3px 10px; border-radius: 12px; font-weight: 500; }
+#body { display: flex; flex: 1; overflow: hidden; min-height: 0; position: relative; }
+#canvas-wrap { flex: 1; position: relative; overflow: hidden; cursor: grab; background: var(--canvas-bg); transition: background 0.3s; }
+#canvas-wrap.panning { cursor: grabbing; }
+#cvs { position: absolute; top: 0; left: 0; width: 100%; height: 100%; }
+#tooltip { position: absolute; pointer-events: none; background: var(--bg-primary); border: 1px solid var(--border-secondary); border-radius: 10px; padding: 8px 12px; font-size: 12px; color: var(--text-primary); z-index: 20; display: none; max-width: 220px; line-height: 1.5; box-shadow: 0 4px 20px var(--shadow-color); transition: background 0.3s; }
+#tooltip b { font-weight: 600; display: block; margin-bottom: 3px; font-size: 13px; }
+#tooltip .tt-cat { font-size: 10px; color: var(--text-tertiary); margin-bottom: 4px; }
+#sidebar { width: 300px; border-left: 1px solid var(--border-tertiary); overflow-y: auto; flex-shrink: 0; display: flex; flex-direction: column; background: var(--bg-primary); transition: transform 0.3s cubic-bezier(0.4,0,0.2,1), background 0.3s, border-color 0.3s; position: absolute; right: 0; top: 0; bottom: 0; z-index: 25; transform: translateX(100%); box-shadow: none; }
+#sidebar.open { transform: translateX(0); box-shadow: -4px 0 24px var(--shadow-color); }
+#sb-head { padding: 14px 16px; border-bottom: 1px solid var(--border-tertiary); flex-shrink: 0; }
+#sb-name { font-size: 16px; font-weight: 600; color: var(--text-primary); }
+#sb-cat { font-size: 11px; margin-top: 5px; }
+#sb-close { float: right; font-size: 12px; cursor: pointer; color: var(--text-tertiary); background: none; border: 1px solid var(--border-tertiary); border-radius: 6px; padding: 2px 8px; margin-left: 8px; transition: all 0.15s; }
+#sb-close:hover { background: var(--bg-secondary); color: var(--text-primary); }
+#sb-body { padding: 14px 16px; flex: 1; overflow-y: auto; }
+.sb-section { margin-bottom: 14px; }
+.sb-section-header { display: flex; align-items: center; justify-content: space-between; cursor: pointer; padding: 4px 0; user-select: none; }
+.sb-label { font-size: 10px; font-weight: 600; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.08em; }
+.sb-toggle { font-size: 10px; color: var(--text-tertiary); transition: transform 0.2s; }
+.sb-section.collapsed .sb-toggle { transform: rotate(-90deg); }
+.sb-section.collapsed .sb-content { display: none; }
+.sb-content { margin-top: 6px; }
+.sb-text { font-size: 12px; color: var(--text-primary); line-height: 1.6; }
+.sb-feat { font-size: 11px; color: var(--text-secondary); padding: 3px 0; border-bottom: 1px solid var(--border-tertiary); line-height: 1.5; }
+.sb-feat:last-child { border-bottom: none; }
+.sb-tag { display: inline-block; font-size: 10px; padding: 3px 8px; border-radius: 12px; background: var(--bg-secondary); color: var(--text-secondary); margin: 2px 2px 2px 0; border: 1px solid var(--border-tertiary); }
+.sb-tip { font-size: 11px; color: var(--text-secondary); background: var(--bg-secondary); border-radius: 0 6px 6px 0; padding: 8px 10px; line-height: 1.6; border-left: 3px solid var(--accent); }
+#zoom-ctrl { position: absolute; bottom: 16px; right: 16px; display: flex; flex-direction: column; gap: 4px; z-index: 10; }
+.zb { width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--border-secondary); background: var(--bg-primary); color: var(--text-primary); cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; font-family: inherit; transition: all 0.15s; box-shadow: 0 2px 8px var(--shadow-color); }
+.zb:hover { background: var(--bg-secondary); transform: translateY(-1px); }
+#legend-wrap { position: absolute; bottom: 16px; left: 16px; display: flex; flex-direction: column; gap: 4px; z-index: 10; background: var(--bg-primary); border: 1px solid var(--border-tertiary); border-radius: 10px; padding: 10px 12px; box-shadow: 0 2px 12px var(--shadow-color); transition: background 0.3s; }
+#legend-title { font-size: 9px; font-weight: 600; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.08em; margin-bottom: 4px; }
+.leg-item { display: flex; align-items: center; gap: 6px; font-size: 10px; color: var(--text-secondary); }
+.leg-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+#minimap { position: absolute; bottom: 56px; right: 16px; width: 100px; height: 80px; border: 1px solid var(--border-tertiary); border-radius: 8px; background: var(--bg-secondary); z-index: 9; overflow: hidden; box-shadow: 0 2px 12px var(--shadow-color); transition: background 0.3s; }
+#mm-cvs { width: 100px; height: 80px; }
+/* Help overlay */
+#help-overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.6); z-index: 100; display: none; align-items: center; justify-content: center; backdrop-filter: blur(4px); }
+#help-overlay.show { display: flex; }
+#help-box { background: var(--bg-primary); border: 1px solid var(--border-secondary); border-radius: 14px; padding: 28px 32px; max-width: 420px; width: 90%; box-shadow: 0 8px 40px rgba(0,0,0,0.4); color: var(--text-primary); }
+#help-box h2 { font-size: 18px; margin-bottom: 16px; font-weight: 600; }
+.help-row { display: flex; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--border-tertiary); font-size: 13px; }
+.help-row:last-child { border-bottom: none; }
+.help-key { background: var(--bg-secondary); padding: 2px 8px; border-radius: 4px; font-family: monospace; font-size: 12px; color: var(--accent); border: 1px solid var(--border-secondary); }
+.help-section { font-size: 11px; font-weight: 600; color: var(--text-tertiary); text-transform: uppercase; letter-spacing: 0.06em; margin: 14px 0 6px; }
+#help-close-btn { margin-top: 18px; width: 100%; padding: 8px; border-radius: 8px; border: 1px solid var(--border-secondary); background: var(--bg-secondary); color: var(--text-primary); cursor: pointer; font-size: 13px; font-family: inherit; }
+#help-close-btn:hover { background: var(--bg-tertiary); }
+/* Loading */
+#loading { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; background: var(--canvas-bg); z-index: 50; color: var(--text-tertiary); font-size: 14px; transition: opacity 0.4s; }
+#loading.hidden { opacity: 0; pointer-events: none; }
+/* Responsive */
+@media (max-width: 768px) {
+  #legend-wrap { display: none; }
+  #sidebar { width: 85%; max-width: 320px; }
+  #sidebar.open { box-shadow: -4px 0 20px var(--shadow-color); }
+  #search { width: 140px; }
+  #topbar { padding: 8px 10px; }
+  .cat-btn { font-size: 10px; padding: 3px 8px; }
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="topbar">
+    <span id="topbar-title">☁️ <span>AWS</span> Mind Map</span>
+    <div class="search-wrap">
+      <span class="search-icon">🔍</span>
+      <input type="text" id="search" placeholder="Search services... ( / )" oninput="onSearch()">
+      <button id="search-clear" onclick="clearSearch()">✕</button>
+    </div>
+    <div id="cat-filters"></div>
+    <span id="node-count"></span>
+    <button class="tb-btn" onclick="toggleHelp()" title="Help (?)">?</button>
+    <button class="tb-btn" id="theme-btn" onclick="toggleTheme()" title="Toggle theme">🌙</button>
+    <button class="tb-btn" onclick="toggleFullscreen()" title="Fullscreen">⛶</button>
+  </div>
+  <div id="body">
+    <div id="canvas-wrap">
+      <canvas id="cvs"></canvas>
+      <div id="loading">Initializing map…</div>
+      <div id="tooltip"></div>
+      <div id="legend-wrap">
+        <div id="legend-title">Categories</div>
+      </div>
+      <div id="minimap"><canvas id="mm-cvs" width="100" height="80"></canvas></div>
+      <div id="zoom-ctrl">
+        <button class="zb" onclick="doZoom(1.25)" title="Zoom in">+</button>
+        <button class="zb" onclick="doZoom(0.8)" title="Zoom out">−</button>
+        <button class="zb" onclick="fitView()" title="Fit all" style="font-size:13px">⊞</button>
+        <button class="zb" onclick="resetView()" title="Reset view" style="font-size:13px">⌂</button>
+        <button class="zb" onclick="exportPNG()" title="Export PNG" style="font-size:13px">📷</button>
+      </div>
+    </div>
+    <div id="sidebar">
+      <div id="sb-head">
+        <button id="sb-close" onclick="closeSidebar()">✕ Esc</button>
+        <div id="sb-name"></div>
+        <div id="sb-cat"></div>
+      </div>
+      <div id="sb-body"></div>
+    </div>
+  </div>
+</div>
+
+<div id="help-overlay" onclick="if(event.target===this)toggleHelp()">
+  <div id="help-box">
+    <h2>⌨️ Keyboard Shortcuts & Controls</h2>
+    <div class="help-section">Navigation</div>
+    <div class="help-row"><span>Pan the map</span><span>Click & drag</span></div>
+    <div class="help-row"><span>Zoom in/out</span><span>Scroll wheel</span></div>
+    <div class="help-row"><span>Select a service</span><span>Click node</span></div>
+    <div class="help-section">Keyboard</div>
+    <div class="help-row"><span>Search</span><span class="help-key">/</span> or <span class="help-key">Ctrl+K</span></div>
+    <div class="help-row"><span>Close sidebar/search</span><span class="help-key">Esc</span></div>
+    <div class="help-row"><span>Fit all nodes</span><span class="help-key">F</span></div>
+    <div class="help-row"><span>Toggle help</span><span class="help-key">?</span></div>
+    <div class="help-section">Tools</div>
+    <div class="help-row"><span>Export as PNG</span><span>📷 button</span></div>
+    <div class="help-row"><span>Toggle dark/light</span><span>🌙 button</span></div>
+    <div class="help-row"><span>Fullscreen</span><span>⛶ button</span></div>
+    <button id="help-close-btn" onclick="toggleHelp()">Got it!</button>
+  </div>
+</div>
+
+<script>
+// === DATA (identical to v2) ===
+const CATS = {
+  Compute:    {c:"#EF9F27",bg:"#FAEEDA",tc:"#633806"},
+  Storage:    {c:"#1D9E75",bg:"#E1F5EE",tc:"#085041"},
+  Database:   {c:"#7F77DD",bg:"#EEEDFE",tc:"#3C3489"},
+  Networking: {c:"#378ADD",bg:"#E6F1FB",tc:"#0C447C"},
+  Security:   {c:"#D85A30",bg:"#FAECE7",tc:"#712B13"},
+  Integration:{c:"#D4537E",bg:"#FBEAF0",tc:"#72243E"},
+  Analytics:  {c:"#639922",bg:"#EAF3DE",tc:"#27500A"},
+  "ML & AI":  {c:"#534AB7",bg:"#EEEDFE",tc:"#26215C"},
+  DevOps:     {c:"#BA7517",bg:"#FAEEDA",tc:"#412402"},
+  Management: {c:"#5F5E5A",bg:"#F1EFE8",tc:"#2C2C2A"},
+};
+
+const NODES = [
+  {id:"AWS",label:"AWS",cat:"root",r:36,what:"Amazon Web Services — world's most comprehensive cloud platform with 200+ services.",how:"Global infrastructure: 39 regions, 123 AZs, 750+ edge locations. Pay-as-you-go pricing.",feats:["39 Regions worldwide","123 Availability Zones","750+ edge locations","200+ services","99.99% SLA on most services"],uses:["All cloud workloads","Startups to enterprises"],price:"Pay-as-you-go across all services.",tip:"Choose region based on latency, compliance, service availability, and cost — they differ significantly."},
+
+  // Compute
+  {id:"cCmp",label:"Compute",cat:"Compute",r:20,hub:true,what:"Virtual machines, containers, and serverless compute.",how:"Choose from bare-metal to fully managed serverless.",feats:["VMs, containers, serverless, HPC"],uses:["All application hosting"],price:"Per second or vCPU-second.",tip:"Match compute model to workload pattern for best cost/ops trade-off."},
+  {id:"EC2",label:"EC2",cat:"Compute",r:13,what:"Resizable virtual servers. 850+ instance types for any workload.",how:"Hypervisor-based VMs on AWS hardware. Pick family (m7/m8, c7/c8, r7/r8, p5). Graviton4 ARM-based processors for best price-performance. Security groups = stateful firewall. AMIs for repeatable images. Auto Scaling Groups for elasticity.",feats:["850+ instance types","Auto Scaling Groups","Spot Instances (90% savings)","Graviton4 ARM processors","Placement groups","Dedicated Hosts","Launch Templates"],uses:["Web servers","Batch processing","HPC","Dev/test"],price:"Per second (min 60s). On-Demand, Reserved (1-3yr), Spot, Savings Plans.",tip:"Use Graviton4 for best price-performance (up to 40% savings). Savings Plans for steady state. Spot for fault-tolerant batch. Always use Launch Templates."},
+  {id:"Lambda",label:"Lambda",cat:"Compute",r:13,what:"Run code without servers. Scales to zero, bills per invocation.",how:"Firecracker microVM spun per invocation. Cold starts add 100ms-1s. Provisioned Concurrency keeps environments warm. 150+ event sources trigger functions. Lambda Managed Instances support up to 32 GB RAM and 16 vCPUs.",feats:["15 min max timeout","Standard: 10 GB RAM / 6 vCPUs","Managed Instances: 32 GB / 16 vCPUs","150+ event triggers","Lambda Layers for shared deps","Container image support (10 GB)"],uses:["API backends","Event processing","Scheduled jobs","Data transformation","Edge logic"],price:"1M free requests/mo. $0.20/1M + duration (GB-sec).",tip:"Minimize cold starts with Provisioned Concurrency. Use Managed Instances for compute-heavy workloads. Keep packages tiny. Avoid monolithic functions."},
+  {id:"ECS",label:"ECS",cat:"Compute",r:13,what:"Managed Docker container orchestration. No Kubernetes complexity.",how:"Task Definitions define containers. ECS Scheduler places tasks on EC2 (EC2 mode) or serverless (Fargate mode). Service auto-scaling adjusts desired count. Deep IAM integration.",feats:["Fargate serverless mode","Service Discovery via Cloud Map","ALB/NLB integration","Blue/green via CodeDeploy","Exec for container debugging"],uses:["Microservices","Web APIs","ML inference servers","Batch containers"],price:"Control plane free. Pay for EC2 or Fargate.",tip:"Prefer Fargate for simplicity. ECS Exec for debugging live containers. Pair with ECR for image registry."},
+  {id:"EKS",label:"EKS",cat:"Compute",r:13,what:"Managed Kubernetes. AWS runs the control plane across 3 AZs.",how:"Upstream K8s without managing etcd or API server. Managed Node Groups automate EC2 patching. Karpenter provisions right-sized nodes on demand.",feats:["Managed HA control plane","Fargate profiles","EKS Anywhere for on-prem","Spot node groups","Karpenter provisioner","IRSA pod-level IAM"],uses:["Complex microservices","Multi-cluster GitOps","ML training clusters","Platform engineering"],price:"$0.10/hr per cluster + EC2/Fargate.",tip:"Karpenter > Cluster Autoscaler for node provisioning. Enable IRSA for pod IAM. Plan quarterly K8s upgrades."},
+  {id:"Fargate",label:"Fargate",cat:"Compute",r:11,what:"Serverless containers — no EC2 node management needed.",how:"Declare CPU/memory in task definition. AWS provisions isolated microVMs, injects networking, cleans up after task completes.",feats:["No node management","Per-task IAM roles","1–16 vCPU","200 GB ephemeral storage","Works with ECS and EKS"],uses:["API services","Scheduled batch","Dev environments","Event-driven processing"],price:"Per vCPU-sec + GB-sec. Spot Fargate saves ~70%.",tip:"Right-size CPU/memory — you pay for what you declare. Fargate Spot for non-critical loads."},
+  {id:"Batch",label:"Batch",cat:"Compute",r:11,what:"Fully managed batch computing at any scale on EC2 or Fargate.",how:"Dynamically provisions optimal compute. Job queues and compute environments. Supports array jobs and multi-node parallel jobs.",feats:["Spot integration (80% savings)","Array and parallel jobs","Priority-based queues","Docker-based jobs","Fair-share scheduling"],uses:["ML/HPC training","Video transcoding","Data pipelines","Scientific computing"],price:"Pay for underlying EC2/Fargate only.",tip:"Combine with S3 and Step Functions for data pipelines. Spot for 80%+ savings on batch."},
+  {id:"Lightsail",label:"Lightsail",cat:"Compute",r:10,what:"Simple VPS with bundled networking, DNS, and storage at fixed monthly cost.",how:"Opinionated EC2 behind a simplified UI. Fixed-price bundles. Managed databases, CDN, load balancers.",feats:["Fixed monthly pricing","Bundled networking/DNS","Managed DB option","CDN distribution","Simple management console"],uses:["Simple web apps","WordPress","Small business sites","Dev/test sandboxes"],price:"From $3.50/mo (512 MB RAM, 1 vCPU).",tip:"Good for non-AWS-native teams. Migrate to EC2/ECS when you need full VPC, IAM, and advanced networking."},
+  {id:"Outposts",label:"Outposts",cat:"Compute",r:10,what:"Run AWS infrastructure on-premises for low-latency or data residency needs.",how:"AWS ships and installs rack or server hardware at your site. Managed by AWS remotely. Uses same APIs as cloud AWS.",feats:["Native AWS APIs on-prem","Same hardware as AWS","Fully managed by AWS","Local S3 and RDS options","Rack and server form factors"],uses:["Ultra-low latency workloads","Data residency compliance","Hybrid cloud","Factory floor computing"],price:"Capacity-based pricing. Contact AWS for quotes.",tip:"Only for genuinely low-latency or residency-driven requirements — otherwise use Direct Connect + cloud."},
+  {id:"WaveLength",label:"Wavelength",cat:"Compute",r:10,what:"Deploy AWS compute inside telecom networks for single-digit ms latency.",how:"AWS compute and storage embedded at 5G network edge (telco carrier zones). Traffic never leaves carrier network.",feats:["Single-digit ms latency","Embedded in 5G networks","Standard EC2 and ECS","VPC extension into carrier zone"],uses:["AR/VR streaming","Autonomous vehicles","Live video processing","Gaming at the edge"],price:"Same as EC2 pricing at edge locations.",tip:"Only relevant for 5G/mobile edge use cases. Most workloads don't need this level of edge compute."},
+
+  // Storage
+  {id:"cSto",label:"Storage",cat:"Storage",r:20,hub:true,what:"Durable, scalable storage for objects, blocks, files, and archives.",how:"Multiple tiers: object, block, file, archive — match access patterns to cost.",feats:["Object, block, file, archive"],uses:["All data persistence"],price:"Per GB + requests",tip:"Match storage class to access frequency for optimal cost."},
+  {id:"S3",label:"S3",cat:"Storage",r:13,what:"Object storage with 11 nines durability. Unlimited capacity.",how:"Objects across 3+ AZs. Flat key namespace. REST API. Versioning. Event notifications → Lambda/SQS/SNS. S3 Select for in-object SQL queries.",feats:["Standard, IA, Glacier, Deep Archive classes","Intelligent-Tiering","Object Lock (WORM compliance)","CRR and SRR replication","S3 Batch Operations","S3 Select for partial reads","Static website hosting"],uses:["Data lake foundation","Backup & archive","Media distribution","Static websites","Log storage"],price:"$0.023/GB Standard. Pay for requests and egress.",tip:"Enable Versioning for protection. Lifecycle policies auto-tier cold data. Block public access by default on all buckets."},
+  {id:"EBS",label:"EBS",cat:"Storage",r:12,what:"Persistent block storage for EC2. Like a network-attached SSD/HDD.",how:"AZ-specific. Replicates within AZ for durability. Attach to one EC2 (except io2 multi-attach). Snapshots stored in S3.",feats:["Types: gp3, io2, st1, sc1","Snapshots to S3","Encryption at rest with KMS","64,000 IOPS (io2 Block Express)","Fast Snapshot Restore","io2 multi-attach"],uses:["OS boot volumes","High-IOPS databases","Message brokers","Transactional workloads"],price:"gp3: $0.08/GB/mo. io2: $0.125/GB + $0.065/provisioned IOPS.",tip:"gp3 for most workloads (configurable IOPS, cheaper than gp2). Snapshot regularly. EBS is AZ-scoped — build for AZ failure."},
+  {id:"EFS",label:"EFS",cat:"Storage",r:12,what:"Managed NFS. Shared POSIX file system across many EC2 and containers.",how:"NFS v4.1. Auto-scales to petabytes. Data across 3+ AZs. Mount targets per AZ. Access Points enforce POSIX identity.",feats:["Bursting and Provisioned throughput","Standard and IA classes","One Zone for cost reduction","Encryption in transit + at rest","Cross-region replication","Max I/O mode for parallel access"],uses:["Shared content repos","CMS / media storage","Home directories","Container shared mounts","Big data analytics"],price:"$0.30/GB/mo Standard. $0.025/GB IA.",tip:"EFS for shared, multi-client. EBS for single-instance high IOPS. Enable IA lifecycle for cold files (90% cheaper)."},
+  {id:"Glacier",label:"Glacier",cat:"Storage",r:11,what:"Ultra-cheap archival storage. Accept slower retrieval for lower cost.",how:"Instant Retrieval (ms), Flexible (hours), Deep Archive (12hr). Vault Lock for WORM compliance. Integrated with S3 lifecycle policies.",feats:["11 nines durability","Vault Lock for compliance","Deep Archive: $0.00099/GB","Bulk retrieval for migrations","S3 Lifecycle integration"],uses:["Regulatory archives","Media masters","Long-term backups","Scientific datasets"],price:"Deep Archive: $0.00099/GB/mo. Flexible: $0.004/GB.",tip:"Use S3 lifecycle to auto-tier. Deep Archive for 7-10yr retention. Calculate retrieval costs before restoring large datasets."},
+  {id:"StorageGW",label:"Storage GW",cat:"Storage",r:11,what:"Hybrid cloud storage — connect on-premises apps to AWS storage.",how:"VM or hardware appliance on-prem. Caches hot data locally, syncs to AWS. Three modes: S3 File Gateway (NFS/SMB), Volume (iSCSI), Tape.",feats:["S3 File, Volume, Tape Gateway modes","Local caching for low latency","Bandwidth throttling","SMB + NFS support","Tape library emulation"],uses:["Hybrid data migration","Backup to cloud","On-prem NAS extension","Disaster recovery staging"],price:"Per gateway-hour + data transferred + storage used.",tip:"File Gateway when apps need NFS/SMB to S3. Volume Gateway for block storage with cloud backup."},
+  {id:"FSx",label:"FSx",cat:"Storage",r:11,what:"Fully managed third-party file systems: Lustre, Windows, ONTAP, OpenZFS.",how:"FSx for Lustre: HPC parallel FS, integrates with S3. FSx for Windows: SMB, Active Directory. FSx for ONTAP: multi-protocol, tiering. FSx for OpenZFS: ZFS semantics.",feats:["FSx for Lustre (HPC, ML)","FSx for Windows File Server","FSx for NetApp ONTAP","FSx for OpenZFS","Sub-millisecond latency (Lustre)","S3 integration (Lustre)"],uses:["HPC / ML training (Lustre)","Windows workloads (NTFS)","Enterprise NAS migration (ONTAP)","Application lift-and-shift"],price:"Per GB/mo + throughput. Varies by file system type.",tip:"FSx Lustre for ML training data pipelines — links directly to S3. FSx Windows for AD-integrated file shares."},
+
+  // Database
+  {id:"cDB",label:"Database",cat:"Database",r:20,hub:true,what:"Managed relational, NoSQL, in-memory, warehouse, and graph databases.",how:"AWS handles provisioning, patching, backups, HA failover.",feats:["SQL, NoSQL, cache, warehouse, graph"],uses:["All structured data persistence"],price:"Per instance-hr + storage",tip:"Choose DB engine based on access patterns and query shape — not familiarity."},
+  {id:"RDS",label:"RDS",cat:"Database",r:13,what:"Managed relational databases with automated patching, backups, and failover.",how:"Multi-AZ: synchronous standby, auto-failover ~60s. Read Replicas for async read scaling. RDS Proxy pools Lambda/app connections.",feats:["MySQL, PostgreSQL, MariaDB, Oracle, SQL Server","PITR automated backups","Multi-AZ HA failover","Up to 15 Read Replicas","RDS Proxy connection pooling","Enhanced Monitoring"],uses:["OLTP applications","SaaS backends","ERP / CRM","Legacy database migrations"],price:"Per instance-hour + storage + I/O.",tip:"Multi-AZ for all production DBs. RDS Proxy prevents Lambda connection storms. Consider Aurora for better perf/price."},
+  {id:"Aurora",label:"Aurora",cat:"Database",r:13,what:"AWS-engineered relational DB. 5x MySQL speed, 3x PostgreSQL speed.",how:"Decoupled compute/storage. Writes to 6 copies across 3 AZs. Shared cache tier. Serverless v2 scales in 0.5 ACU steps within seconds.",feats:["Aurora Serverless v2 (auto-scale)","Global Database (multi-region)","Aurora ML (invoke SageMaker/Comprehend in SQL)","Backtrack (rewind DB state)","Zero-downtime patching","Parallel Query for analytics"],uses:["High-traffic web apps","Multi-region applications","Variable/bursty traffic","Microservices backends"],price:"Serverless: per ACU-hr. Provisioned: per instance-hr. Storage: $0.10/GB/mo.",tip:"Global Database for DR with <1s RPO. Backtrack for dev/staging oops moments. Serverless v2 for spiky, unpredictable traffic."},
+  {id:"DynamoDB",label:"DynamoDB",cat:"Database",r:13,what:"Fully managed NoSQL. Single-digit millisecond at any scale. Serverless.",how:"Partitions data by partition key. DAX caching layer adds microsecond reads. Streams capture change events. Global Tables replicate writes globally in ~1s.",feats:["On-Demand or Provisioned capacity","DynamoDB Streams (CDC)","Global Tables (multi-region active-active)","DAX in-memory cache","TTL for auto-expiry","PITR backup","PartiQL SQL support"],uses:["Shopping carts","Gaming leaderboards","IoT device state","Session stores","Event sourcing","Real-time dashboards"],price:"On-Demand: $1.25/M writes, $0.25/M reads. Provisioned: per WCU/RCU/hr.",tip:"Partition key design is make-or-break. Use single-table design. PITR in production always. Avoid items >400KB."},
+  {id:"ElastiCache",label:"ElastiCache",cat:"Database",r:12,what:"Managed Redis (Valkey) or Memcached. Microsecond in-memory caching.",how:"Redis: single-threaded, persistent, cluster mode. Valkey fork now supported. Memcached: multi-threaded, simpler, no persistence. Both via standard client libraries.",feats:["Redis Cluster Mode (horizontal sharding)","Auto failover for Redis","Persistence: RDB and AOF snapshots","Encryption in transit + at rest","Backup and restore","Global Datastore (cross-region)"],uses:["DB query caching","Session management","Rate limiting","Pub/sub messaging","Real-time leaderboards"],price:"Per node-hour based on node type.",tip:"Redis for persistence, pub/sub, sorted sets. Memcached for simple, high-concurrency caching. Always set maxmemory-policy."},
+  {id:"Redshift",label:"Redshift",cat:"Database",r:12,what:"Petabyte-scale columnar data warehouse for analytics and BI.",how:"MPP: data distributed across compute nodes. AQUA hardware cache. Spectrum queries S3 directly. RA3 separates compute and storage for flexibility.",feats:["RA3 nodes (separate compute/storage)","Redshift Serverless","Spectrum for S3 querying","Concurrency Scaling","Data Sharing across clusters","Redshift ML (SQL-based ML)"],uses:["Business intelligence","Data lake analytics","Log analysis","Marketing analytics","Financial reporting"],price:"Serverless: per RPU-sec. Provisioned: per node-hr.",tip:"RA3 for flexibility. Spectrum for large cold datasets. Distribution and sort keys are critical — choose them early."},
+  {id:"DocumentDB",label:"DocumentDB",cat:"Database",r:11,what:"Managed MongoDB-compatible document database.",how:"Proprietary AWS implementation of MongoDB API. Primary + up to 15 read replicas. Storage auto-scales in 10 GB increments. Compatible with MongoDB 3.6/4.0/5.0 drivers.",feats:["MongoDB API compatible","15 read replicas","Auto failover","PITR","Global Clusters","Native text search"],uses:["Content management","Product catalogs","User profiles","Real-time personalization"],price:"Per instance-hour + I/O + storage.",tip:"Test driver compatibility before migrating. Consider DynamoDB for simpler access patterns — it's cheaper at scale."},
+  {id:"Neptune",label:"Neptune",cat:"Database",r:11,what:"Fully managed graph database for highly connected datasets.",how:"Supports Gremlin (property graph) and SPARQL (RDF). HA with up to 15 read replicas. Serverless option available.",feats:["Gremlin and SPARQL","Serverless option","Up to 15 read replicas","Multi-AZ HA","Neptune Streams (CDC)","Neptune ML (Graph Neural Networks)"],uses:["Social networks","Fraud detection","Knowledge graphs","Recommendation engines","Identity graphs"],price:"Per instance-hour + storage + I/O.",tip:"Neptune ML integrates with SageMaker for GNN-based predictions on graph data. Use for truly connected data — don't force a relational model into a graph."},
+  {id:"QLDB",label:"QLDB ⚠️",cat:"Database",r:10,what:"DISCONTINUED (July 2025). Formerly a ledger database with immutable, cryptographically verifiable history.",how:"Service was shut down July 31, 2025. AWS recommends migrating to Amazon Aurora PostgreSQL with ledger features, or third-party alternatives like immudb.",feats:["⚠️ DISCONTINUED — July 31, 2025","Was: immutable append-only journal","Was: cryptographic verification","Migrate to: Aurora PostgreSQL","Alternative: immudb, Azure SQL Ledger"],uses:["Migrate existing workloads away"],price:"Service no longer available.",tip:"QLDB is dead. For ledger/audit needs, use Aurora PostgreSQL with the pgaudit extension, or DynamoDB Streams for change tracking."},
+  {id:"Timestream",label:"Timestream",cat:"Database",r:10,what:"Purpose-built time-series database for IoT and operational metrics.",how:"Automatically stores recent data in memory, older data in cost-optimized magnetic store. Built-in time-series analytics functions.",feats:["Serverless — auto-scales","Magnetic + memory storage tiers","Built-in time-series SQL functions","Scheduled queries","Cross-service integration (IoT Core, Kinesis)"],uses:["IoT telemetry","DevOps metrics","Application monitoring","Log analytics","Industrial sensor data"],price:"Writes: $0.50/M. Queries: $0.01/GB scanned. Storage: $0.03/GB memory.",tip:"Much cheaper than running time-series on DynamoDB or RDS. Built-in interpolation/smoothing functions save custom code."},
+
+  // Networking
+  {id:"cNet",label:"Networking",cat:"Networking",r:20,hub:true,what:"Private networks, load balancing, CDN, DNS, and hybrid connectivity.",how:"Connect, secure, and accelerate workloads with global infrastructure.",feats:["VPC, CDN, DNS, Load Balancers, WAN"],uses:["All workloads need networking"],price:"Data transfer + resource hours",tip:"Plan CIDR ranges upfront — you cannot resize VPCs, and peering with overlapping CIDRs is impossible."},
+  {id:"VPC",label:"VPC",cat:"Networking",r:13,what:"Your private network in AWS. Logically isolated from other customers.",how:"Define CIDR (e.g. 10.0.0.0/16). Subnets in AZs. Route tables control traffic. IGW for internet. NAT GW for private subnets outbound. PrivateLink for private service access.",feats:["Public + private subnets","Security Groups (stateful L4)","NACLs (stateless, subnet-level)","VPC Peering and Transit Gateway","VPC Flow Logs","AWS PrivateLink","VPC Lattice (service-to-service)"],uses:["All AWS workloads","Network isolation","Multi-tier apps","Hybrid connectivity"],price:"VPC free. NAT GW: $0.045/hr + $0.045/GB.",tip:"Plan CIDR carefully — no resize. Databases in private subnets always. Security Groups > NACLs for most access control."},
+  {id:"CloudFront",label:"CloudFront",cat:"Networking",r:13,what:"Global CDN with 750+ PoPs in 440+ cities. Accelerate content delivery worldwide.",how:"Request hits nearest PoP. Cache HIT: served immediately. MISS: fetch from origin (S3, ALB, custom), cache per TTL. Lambda@Edge and CF Functions run compute at edge.",feats:["750+ edge locations globally","AWS Shield Standard included","Lambda@Edge for compute at edge","CloudFront Functions (lightweight)","Origin Shield for origin protection","Field-level encryption","Real-time + standard logging"],uses:["Static site acceleration","API acceleration","Video streaming","DDoS protection","Edge A/B testing"],price:"From $0.0085/GB out. $0.01/10K HTTPS requests.",tip:"Origin Shield reduces origin load and cost. CF Functions for header manipulation (cheaper than Lambda@Edge). Enable Brotli compression."},
+  {id:"Route53",label:"Route 53",cat:"Networking",r:12,what:"100% SLA DNS with health checking and global traffic policies.",how:"Authoritative DNS. Routing policies: Simple, Weighted, Latency, Failover, Geo, Geoproximity, Multivalue. Health checks probe endpoints; trigger DNS failover automatically.",feats:["Multiple routing policies","Health checks + DNS failover","Private hosted zones in VPC","DNSSEC","Resolver for hybrid DNS","Route 53 Profiles","Traffic flow visual policies"],uses:["Global traffic routing","Active-active multi-region","Blue/green DNS switching","Private DNS for VPCs"],price:"$0.50/zone/mo. $0.40/M queries. $0.50/health check/mo.",tip:"Alias records are free. Combine Latency + Health Check for active-active multi-region. Use private hosted zones for internal service discovery."},
+  {id:"ELB",label:"Load Balancer",cat:"Networking",r:12,what:"ALB (L7 HTTP), NLB (L4 TCP/UDP), GWLB (L3 appliances).",how:"ALB: content-based routing (path, host, header, query). NLB: ultra-low latency, static IPs, TLS passthrough. GWLB: chains third-party security appliances transparently.",feats:["ALB: path/host/header routing","ALB: gRPC and HTTP/2","NLB: millions req/sec, static IPs","NLB: Elastic IPs","GWLB: security appliance chaining","WAF + ACM integration (ALB)","Cross-zone load balancing"],uses:["Web app ingress","Microservices routing","API gateway pattern","Security inspection chains"],price:"Per LB-hour + LCU (capacity units) consumed.",tip:"ALB for HTTP/gRPC workloads. NLB for TCP/UDP or when static IPs needed. Both integrate with Auto Scaling Groups."},
+  {id:"TGW",label:"Transit GW",cat:"Networking",r:11,what:"Centralized hub for connecting VPCs, on-prem, and accounts at scale.",how:"Replaces complex VPC peering meshes (N² connections → 1 hub). Up to 5,000 VPC attachments. Route tables isolate traffic. Connects Direct Connect + VPN.",feats:["5,000 VPC attachments","Multi-account via Organizations","Inter-region peering","Multicast support","50 Gbps per attachment","Network Manager visibility"],uses:["Multi-VPC connectivity","Centralized egress inspection","Shared services VPC","Hybrid cloud hub"],price:"$0.05/attachment-hr + $0.02/GB processed.",tip:"Use multiple route tables for network segmentation. Centralize egress through a shared inspection VPC — cheaper than per-VPC firewalls."},
+  {id:"DirectConnect",label:"Direct Connect",cat:"Networking",r:11,what:"Dedicated private network link between your data center and AWS.",how:"Physical cross-connect at DX location (or via partner). Private VIF connects to VPC; Public VIF to AWS public services. LAG bundles multiple connections. MACsec encrypts at layer 2.",feats:["1 Gbps to 100 Gbps","Consistent latency (no internet jitter)","Private VIF (VPC) + Public VIF","LAG for bandwidth aggregation","DX Gateway for multi-region","MACsec encryption"],uses:["Large data migration","Latency-sensitive workloads","Regulatory compliance","Hybrid cloud consistent perf"],price:"Port hours + reduced data transfer rates (much cheaper than internet egress).",tip:"Always two DX connections from different carriers for redundancy. VPN as backup to DX. DX Gateway for multi-region, multi-account connectivity."},
+  {id:"GlobalAccel",label:"Global Accelerator",cat:"Networking",r:11,what:"Improve availability and performance using AWS global network for TCP/UDP.",how:"Routes traffic through AWS backbone (not internet) to nearest healthy endpoint. Static anycast IPs. Health-based failover across regions.",feats:["Static anycast IPs","Automatic regional failover","AWS backbone routing","TCP/UDP support","Health checks","Traffic dials for blue/green"],uses:["Global gaming","VoIP / video calling","IoT workloads","Fast multi-region failover"],price:"$0.025/hr per accelerator + $0.01/GB processed.",tip:"CloudFront for HTTP/HTTPS. Global Accelerator for TCP/UDP or when you need static IPs and non-HTTP protocols."},
+  {id:"VPNGateway",label:"VPN Gateway",cat:"Networking",r:10,what:"Encrypted IPsec tunnel between on-premises and AWS VPC.",how:"Virtual Private Gateway on AWS side. Customer Gateway on your side. Two tunnels for HA. Supports BGP for dynamic routing.",feats:["IPsec encrypted tunnels","Two tunnels for HA","BGP dynamic routing","VPN CloudHub (multi-site)","Accelerated VPN (over Global Accelerator)"],uses:["Quick hybrid connectivity","Branch office connectivity","DX backup connection","Encrypted site-to-site"],price:"$0.05/hr per VPN connection + data transfer.",tip:"Accelerated VPN uses Global Accelerator backbone for better performance. Use as backup to Direct Connect — never as primary for high-bandwidth workloads."},
+  // Security
+  {id:"cSec",label:"Security",cat:"Security",r:20,hub:true,what:"Identity, encryption, threat detection, and compliance for all workloads.",how:"Defense-in-depth: identity, network, data, and application security layers.",feats:["IAM, KMS, WAF, GuardDuty, etc."],uses:["All production workloads"],price:"Varies widely",tip:"Security is shared responsibility — AWS secures the cloud, you secure what's in it."},
+  {id:"IAM",label:"IAM",cat:"Security",r:13,what:"Control who and what can access AWS resources. Identity foundation.",how:"Policy evaluation order: SCP → Resource policy → Identity policy → Permission boundary → Session policy. Deny always wins. Roles use STS for short-lived credentials via AssumeRole.",feats:["Identity + resource-based policies","Permission Boundaries","SCPs via Organizations","IAM Access Analyzer","SAML 2.0 + OIDC federation","IAM Roles Anywhere","IAM Identity Center (SSO)"],uses:["Human user access","Service-to-service auth","Cross-account access","CI/CD permissions"],price:"Free.",tip:"Least privilege always. Root account for billing only. Roles over long-lived keys. MFA everywhere. Run Access Analyzer weekly."},
+  {id:"Cognito",label:"Cognito",cat:"Security",r:12,what:"User authentication and authorization for web and mobile applications.",how:"User Pools: handle auth (password, social, SAML/OIDC). Identity Pools: exchange user tokens for temporary AWS credentials. JWT tokens with configurable expiry.",feats:["User Pools for user management","Identity Pools for AWS credentials","Social sign-in (Google, FB, Apple)","SAML 2.0 / OIDC federation","MFA + adaptive authentication","Lambda triggers for custom flows"],uses:["App user authentication","B2C user management","API authorization","Federated identity"],price:"Free for 50K MAUs. $0.0055/MAU thereafter.",tip:"Pair with API Gateway authorizers. Plan user migration early — pool data export is limited and painful."},
+  {id:"KMS",label:"KMS",cat:"Security",r:12,what:"Managed cryptographic keys. Integrated with 100+ AWS services.",how:"CMKs (Customer Managed Keys) never leave KMS hardware. Envelope encryption: KMS encrypts data keys; data keys encrypt actual data. CloudTrail logs every key usage.",feats:["Symmetric + asymmetric keys","Automatic annual key rotation","Key policies + grants","CloudHSM integration","Cross-region key replication","Secrets Manager integration"],uses:["S3/EBS/RDS/DynamoDB encryption","Code signing","Database field-level encryption","FIPS 140-2 compliance"],price:"$1/CMK/mo. $0.03/10K API calls.",tip:"Separate CMKs per service/application for audit isolation. Automatic rotation enabled. Never embed key material in application code."},
+  {id:"WAF",label:"WAF & Shield",cat:"Security",r:12,what:"Web Application Firewall + DDoS protection at AWS scale.",how:"WAF inspects HTTP/S requests. Rules: IPs, headers, body, URIs. Shield Standard: automatic for all. Shield Advanced: 24/7 DRT, cost protection, proactive engagement.",feats:["Rate-based rules","IP reputation lists","AWS Managed Rules (OWASP Top 10)","Bot Control + Account Takeover","AWS Shield Standard (free, automatic)","Shield Advanced (DRT + cost protection)"],uses:["OWASP Top 10 protection","Bot mitigation","API protection","DDoS defense for critical apps"],price:"WAF: $5/web ACL + $1/rule + $0.60/M requests. Shield Advanced: $3K/mo.",tip:"Start with AWS Managed Rules. Attach WAF to CloudFront for global coverage. Shield Advanced for public-facing critical infrastructure."},
+  {id:"GuardDuty",label:"GuardDuty",cat:"Security",r:12,what:"Continuous ML-powered threat detection for your AWS accounts.",how:"Analyzes CloudTrail, VPC Flow Logs, DNS using ML + threat intelligence feeds. Findings severity-scored. Routes to Security Hub, EventBridge, SNS for automated response.",feats:["No agents needed","S3 malicious activity detection","EKS audit log analysis","Lambda protection","EBS malware scanning","Runtime monitoring (ECS/EKS/EC2)"],uses:["Account compromise detection","Crypto-mining detection","Data exfiltration alerts","Insider threat monitoring"],price:"$4/M CloudTrail events + $1/GB VPC Flow Logs + $1/GB DNS.",tip:"Enable via Organizations across all accounts/regions. Pair with Lambda for automated remediation. Findings are only as good as your response playbooks."},
+  {id:"SecurityHub",label:"Security Hub",cat:"Security",r:11,what:"Central security findings aggregation, prioritization, and compliance.",how:"Aggregates findings from GuardDuty, Inspector, Macie, IAM Access Analyzer, Firewall Manager, and partner tools. Runs CIS/PCI/AWS Foundational Security checks.",feats:["Findings from 60+ AWS + partner tools","CIS AWS Foundations Benchmark","PCI DSS controls","Automated response with EventBridge","Multi-account aggregation"],uses:["Security posture visibility","Compliance dashboards","SOC operations","Finding triage"],price:"$0.0010/finding/mo after 10K.",tip:"Enable in all regions and accounts via Organizations. Suppress expected findings to reduce noise. Automate remediation via EventBridge Rules."},
+  {id:"Inspector",label:"Inspector",cat:"Security",r:11,what:"Automated vulnerability management for EC2, ECR images, and Lambda.",how:"Continuously scans for CVEs, network reachability, and code vulnerabilities. Integrates with ECR for container image scanning. Findings flow to Security Hub.",feats:["EC2 vulnerability scanning","ECR container image scanning","Lambda function scanning","CVE database (updated daily)","Risk scoring","Security Hub integration"],uses:["Vulnerability management","Container security","Compliance baselines","DevSecOps pipelines"],price:"EC2: $0.036/instance/mo. ECR: $0.09/image scan. Lambda: $0.30/function/mo.",tip:"Integrate ECR scanning into CI/CD — block deployments on critical CVEs. Inspector continuously re-evaluates as new CVEs drop."},
+  {id:"Macie",label:"Macie",cat:"Security",r:10,what:"ML-powered sensitive data discovery and classification in S3.",how:"Scans S3 buckets for PII, PHI, credentials, and financial data using ML. Generates findings by bucket and object. Integrates with Security Hub.",feats:["PII/PHI/credential detection","Custom data identifiers","S3 bucket-level findings","Automated sensitive data discovery","Security Hub integration"],uses:["PII discovery and classification","GDPR/HIPAA compliance","Data lake governance","Incident response"],price:"$1/S3 bucket evaluated/mo + $0.10/GB content inspected.",tip:"Enable on all buckets with sensitive data. Use custom data identifiers for company-specific sensitive patterns (e.g. employee IDs)."},
+  {id:"SecretsManager",label:"Secrets Mgr",cat:"Security",r:11,what:"Store, rotate, and manage database passwords, API keys, tokens.",how:"Secrets encrypted at rest with KMS. Lambda rotation function auto-generates new credentials on schedule. Resource policies for cross-account access.",feats:["Automatic rotation (built-in for RDS/Aurora/Redshift)","Cross-account access","CloudTrail audit trail","Cross-region replication","Integration with many AWS services"],uses:["DB credentials","Third-party API keys","OAuth tokens","Service account passwords"],price:"$0.40/secret/mo + $0.05/10K API calls.",tip:"Never hardcode secrets. Implement rotation — an un-rotated secret is a ticking clock. SecretsManager > Parameter Store when rotation is needed."},
+  {id:"CertMgr",label:"Cert Manager",cat:"Security",r:10,what:"Provision, manage, and renew TLS certificates automatically.",how:"Issues free public TLS certs via Amazon CA. Auto-renews before expiry. Private CA available for internal certs. Direct integration with ALB, CloudFront, API GW.",feats:["Free public TLS certificates","Automatic renewal","Private Certificate Authority","ALB, CloudFront, API GW integration","Wildcard certificates","DNS + email validation"],uses:["HTTPS for web apps","Client certificate auth","Internal PKI","IoT device certificates"],price:"Free for public certs. Private CA: $400/mo + $0.75/cert.",tip:"Never manage TLS certs manually when ACM exists. Enable DNS validation for fully automated renewal. Private CA for internal microservices mTLS."},
+
+  // Integration
+  {id:"cInt",label:"Integration",cat:"Integration",r:20,hub:true,what:"Message queues, event buses, API management, and workflow orchestration.",how:"Connect and decouple services asynchronously for resilience and scale.",feats:["SQS, SNS, EventBridge, API GW, Step Functions"],uses:["Event-driven architectures"],price:"Per message/request/event",tip:"Async integration = graceful degradation under load. Design for message duplication and out-of-order delivery."},
+  {id:"SQS",label:"SQS",cat:"Integration",r:13,what:"Fully managed message queue. Decouple and scale distributed systems.",how:"Producers send messages (max 256KB). Consumers poll queue. Standard: at-least-once delivery, best-effort ordering. FIFO: exactly-once, strict ordering (3,000 TPS w/ batching).",feats:["Standard + FIFO queues","Dead-letter queues (DLQ)","Long polling (20s reduces API calls)","Delay queues","Message visibility timeout","Lambda triggers (event source mapping)","Server-side encryption"],uses:["Work queues","Service decoupling","Load leveling","Fan-out with SNS","Batch job queuing"],price:"1M requests/mo free. $0.40/M Standard, $0.50/M FIFO.",tip:"Always configure DLQ — visibility into failures is critical. Long polling cuts costs. FIFO only when strict ordering truly required."},
+  {id:"SNS",label:"SNS",cat:"Integration",r:12,what:"Pub/Sub messaging. One publisher fans out to many subscribers.",how:"Publisher sends to Topic. SNS delivers to: SQS, Lambda, HTTP/S, Email, SMS, Mobile Push. Subscription filter policies reduce unnecessary delivery.",feats:["Fan-out to multiple subscribers","Message filtering (attribute-based)","FIFO topics","DLQ support","Mobile push (APNs, FCM, ADM)","Message archiving","Cross-region delivery"],uses:["Fan-out to multiple SQS queues","Alerting + notifications","Mobile push notifications","Event broadcasting"],price:"$0.50/M publish calls. SMS per-message rates vary.",tip:"SNS + SQS = classic fan-out. Use filter policies to avoid unnecessary Lambda invocations. FIFO topics for ordered notifications."},
+  {id:"EventBridge",label:"EventBridge",cat:"Integration",r:12,what:"Serverless event bus connecting AWS services, SaaS, and custom apps.",how:"Events are JSON objects. Rules pattern-match and route to targets (Lambda, SQS, API GW, Step Functions, Kinesis, etc.). 50+ SaaS partner sources. EventBridge Pipes for point-to-point. Scheduler for cron/one-time.",feats:["Content-based event routing","Schema registry + auto-discovery","EventBridge Pipes (filter + enrich)","EventBridge Scheduler (cron/one-time)","Archive + Replay","50+ SaaS partner sources","Dead-letter queues"],uses:["Microservices event routing","SaaS event ingestion","Scheduled automation","CQRS / event sourcing","Cross-account event distribution"],price:"$1/M events. Pipes: $0.40/M events. Archive: $0.10/GB.",tip:"Use over SNS when you need content-based routing or SaaS integration. Pipes replace Lambda glue for simple point-to-point transforms."},
+  {id:"APIGW",label:"API Gateway",cat:"Integration",r:12,what:"Create, publish, maintain, and secure REST, HTTP, and WebSocket APIs.",how:"REST APIs: full-featured, caching, transforms, usage plans. HTTP APIs: lower latency, lower cost, JWT auth. WebSocket: persistent bi-directional connections.",feats:["REST, HTTP, WebSocket API types","Request/response transformation","Usage plans + API keys","WAF integration","Caching (REST APIs)","VPC private endpoints","Custom Lambda authorizers","mTLS support"],uses:["REST/GraphQL API frontends","WebSocket real-time apps","Microservices facade layer","API monetization"],price:"HTTP API: $1/M. REST API: $3.50/M. WebSocket: $1/M messages.",tip:"HTTP APIs for Lambda backends (cheaper, lower latency). Custom authorizers for JWT. Enable caching aggressively for read-heavy endpoints."},
+  {id:"StepFunctions",label:"Step Functions",cat:"Integration",r:12,what:"Visual serverless workflow orchestration for distributed applications.",how:"State machine in Amazon States Language (JSON). Standard: long-running, exactly-once, full audit trail. Express: high-throughput, 5min, at-least-once. 200+ SDK integrations (no Lambda needed).",feats:["Visual Workflow Studio","Standard + Express workflows","Error handling + retry with exponential backoff","Parallel, Map, Choice, Wait states","200+ SDK integrations (direct AWS calls)","Human approval tasks","Activity workers for polling"],uses:["Order processing pipelines","ETL orchestration","ML training workflows","Human-in-the-loop approvals","Saga pattern implementation"],price:"Standard: $0.025/1K state transitions. Express: $1/M requests + duration.",tip:"Express for high-volume event processing (cheaper). Standard for long-running workflows where you need full audit trail. SDK integrations eliminate Lambda boilerplate."},
+  {id:"AppSync",label:"AppSync",cat:"Integration",r:11,what:"Managed GraphQL service. Real-time data sync for web and mobile.",how:"GraphQL schema defines API. Resolvers connect to DynamoDB, Lambda, HTTP, RDS, OpenSearch. Subscriptions for real-time via WebSocket. Offline sync for mobile apps.",feats:["Managed GraphQL","Real-time subscriptions","Offline sync (Amplify DataStore)","Multiple data source resolvers","Pipeline resolvers","Fine-grained authorization (Cognito, API key, IAM, OIDC)"],uses:["Real-time collaboration apps","Mobile apps with offline sync","GraphQL APIs","Dashboard with live data"],price:"$4/M query/mutation operations. $2/M real-time updates.",tip:"AppSync + DynamoDB + Cognito is the fastest path to a scalable real-time mobile backend. Use DataStore for offline-first apps."},
+  {id:"MQ",label:"Amazon MQ",cat:"Integration",r:10,what:"Managed message broker for Apache ActiveMQ and RabbitMQ.",how:"Runs ActiveMQ or RabbitMQ on managed EC2. Handles patching, HA, storage. Supports AMQP, MQTT, OpenWire, STOMP, WebSocket.",feats:["Apache ActiveMQ + RabbitMQ support","AMQP, MQTT, STOMP, OpenWire","Active/Standby HA","EFS-backed durable storage","VPC-only private deployment"],uses:["Legacy app migration to cloud","Hybrid messaging","AMQP/STOMP protocol needs","JMS applications"],price:"Per broker-hour based on instance type.",tip:"New greenfield apps should use SQS/SNS (simpler, fully managed, cheaper). Use Amazon MQ only when migrating apps that depend on specific broker protocols."},
+  // Analytics
+  {id:"cAna",label:"Analytics",cat:"Analytics",r:20,hub:true,what:"Batch and streaming analytics, ETL, data cataloging, and search.",how:"Build data lakes on S3, add query and processing services on top.",feats:["Athena, Kinesis, Glue, OpenSearch, EMR"],uses:["Data lake analytics","Real-time processing"],price:"Per query/GB or shard-hour",tip:"Build a data lake on S3 first, then layer analytics services on top as needed."},
+  {id:"Athena",label:"Athena",cat:"Analytics",r:13,what:"Serverless SQL queries directly on S3. No infrastructure to manage.",how:"Presto/Trino engine. Uses Glue Data Catalog for schema. Columnar formats (Parquet, ORC) reduce scanned data by 99%. Federated queries reach DynamoDB, RDS, Redshift, custom sources.",feats:["Serverless — no infrastructure","ANSI SQL","Parquet, ORC, JSON, CSV, Avro","Glue Catalog integration","Federated queries (50+ connectors)","ACID transactions (Iceberg/Hudi/Delta)","Result caching"],uses:["Ad-hoc data lake queries","Log analysis","Security investigations","BI on S3","Cost and Usage Report analysis"],price:"$5/TB scanned. Parquet reduces scanned data by up to 99%.",tip:"Always partition + use Parquet. Convert raw data to Parquet to save 80-99% on query costs. Use workgroups to set cost controls per team."},
+  {id:"Kinesis",label:"Kinesis",cat:"Analytics",r:12,what:"Collect, process, and analyze real-time streaming data.",how:"Data Streams: ordered shards (1MB/s write, 2MB/s read each). Firehose: auto-delivers to S3/Redshift/OpenSearch with optional transform. Managed Apache Flink for stateful stream processing.",feats:["Data Streams (ms latency)","Firehose (auto-delivery + Lambda transform)","Managed Apache Flink (stateful processing)","Video Streams for media","Enhanced fan-out (dedicated throughput/consumer)","Server-side encryption"],uses:["Clickstream analytics","IoT sensor ingestion","Application log streaming","Real-time dashboards","Fraud detection pipelines"],price:"Data Streams: $0.015/shard-hr + $0.08/M PUT. Firehose: $0.029/GB.",tip:"Firehose for simple delivery to S3/Redshift. Managed Flink for complex processing. Right-size shards — under-provisioned = throttling."},
+  {id:"Glue",label:"Glue",cat:"Analytics",r:12,what:"Serverless ETL: discover, catalog, clean, and transform data.",how:"Crawlers scan data sources and populate Glue Data Catalog (Hive Metastore compatible). ETL jobs run on Spark or Python Shell. Studio for visual drag-and-drop. DataBrew for no-code prep.",feats:["Glue Data Catalog (central metadata store)","Crawlers for auto schema discovery","Spark-based ETL jobs","Glue Studio visual ETL","DataBrew (no-code data prep)","Streaming ETL (Kafka/Kinesis)","Job bookmarks for incremental loads"],uses:["Data lake ETL pipelines","Schema discovery + cataloging","Data quality enforcement","S3 to Redshift loads","CDC from databases"],price:"$0.44/DPU-hr for Spark jobs. Catalog: 1M objects free.",tip:"Use Glue Catalog as the single metadata store for Athena, EMR, and Redshift Spectrum. Job bookmarks for incremental processing without tracking state yourself."},
+  {id:"OpenSearch",label:"OpenSearch",cat:"Analytics",r:12,what:"Managed OpenSearch for search, log analytics, and observability.",how:"Index documents across shards and nodes. OpenSearch Dashboards for visualization. Serverless option auto-scales. UltraWarm = S3-backed cold index storage.",feats:["Multi-AZ high availability","UltraWarm (cold storage at S3 cost)","Serverless (auto-scale)","Fine-grained access control","Alerting + ML anomaly detection","Kinesis/CloudWatch integration","Vector search for AI apps"],uses:["Log + event analytics (ELK stack)","Full-text product search","Security analytics (SIEM)","APM / distributed tracing","Vector search for RAG apps"],price:"Instance hours + storage. UltraWarm: $0.024/GB/mo.",tip:"UltraWarm for historical data (90%+ cheaper). Plan shard sizing upfront — resharding is painful. Index lifecycle policies for cost control."},
+  {id:"EMR",label:"EMR",cat:"Analytics",r:11,what:"Managed big data platform: Spark, Hive, Presto, HBase, Flink.",how:"Provisions EC2 cluster (master + core + task nodes). Spot for task nodes. EMR on EKS for Spark on Kubernetes. EMR Serverless for no cluster management.",feats:["Apache Spark, Hive, Presto, HBase, Flink","EMR Serverless (no cluster ops)","EMR on EKS","Spot instance integration (80% savings)","S3-backed persistent storage (EMRFS)","Automatic scaling"],uses:["Large-scale ETL","Data science / ML feature engineering","Log processing","Graph analytics","Data warehouse migration"],price:"Per EC2 instance-hour + EMR premium (~25% over EC2).",tip:"EMR Serverless eliminates cluster sizing. Spot for task nodes (preemptible) + On-Demand for core (not preemptible). EMRFS instead of HDFS for durability."},
+  {id:"QuickSight",label:"QuickSight",cat:"Analytics",r:11,what:"Serverless BI service. Build dashboards and ML-powered insights.",how:"SPICE in-memory engine for fast interactive queries. ML Insights: anomaly detection, forecasting, NLQ (Ask a question in plain English). Embedded analytics via SDK.",feats:["SPICE in-memory engine","ML Insights (anomaly + forecast)","Natural language queries (Q)","Embedded analytics","Connects to Athena, Redshift, S3, RDS, SFDC","Row-level security","Pay-per-session pricing option"],uses:["Executive dashboards","Self-service BI","Embedded analytics in apps","Ad-hoc data exploration"],price:"Author: $18/user/mo. Reader: $5/user/mo (or pay-per-session).",tip:"Pay-per-session for external users = much cheaper than seat licensing. Connect directly to Athena for S3 data lake BI without loading data."},
+  {id:"DataFirehose",label:"Data Firehose",cat:"Analytics",r:10,what:"Load streaming data to S3, Redshift, OpenSearch, and Splunk.",how:"Part of Kinesis family. Auto-buffers and delivers. Optional Lambda transform. Converts to Parquet/ORC via Glue schema. Dynamic partitioning for S3.",feats:["Auto-delivery (no consumer code)","Lambda transform","Parquet/ORC conversion","Dynamic S3 partitioning","Direct PUT (no producer SDK)","OpenSearch, S3, Redshift, Splunk targets"],uses:["Log delivery to S3","Streaming data to Redshift","Metrics to OpenSearch","Application telemetry"],price:"$0.029/GB ingested.",tip:"Simplest path from a data stream to S3. Enable Parquet conversion at ingest to save on downstream Athena query costs."},
+
+  // ML & AI
+  {id:"cML",label:"ML & AI",cat:"ML & AI",r:20,hub:true,what:"Build, train, and deploy ML models. Access foundation model APIs.",how:"From managed ML platforms to pre-built AI APIs — pick the right abstraction.",feats:["SageMaker, Bedrock, Rekognition, Comprehend"],uses:["Custom ML, GenAI, Computer Vision, NLP"],price:"Per instance-hr or per token",tip:"Start with pre-built AI services before training custom models — much faster and often good enough."},
+  {id:"SageMaker",label:"SageMaker",cat:"ML & AI",r:13,what:"End-to-end managed ML platform: experiment, train, tune, deploy, monitor.",how:"Studio for notebooks + MLOps. Training jobs on GPU/CPU clusters. Feature Store for reusable features. Model Registry for versioning. Endpoints for inference with auto-scaling.",feats:["SageMaker Studio (web IDE)","Distributed GPU training","Feature Store (online + offline)","Model Registry + A/B testing","Pipelines (MLOps DAGs)","Clarify (bias + explainability)","Canvas (no-code AutoML)","Jumpstart (model hub)","Data Wrangler"],uses:["Custom model training","NLP/CV/tabular ML","Real-time inference APIs","Recommendation systems","MLOps automation"],price:"Per instance-hour (training/hosting) + storage.",tip:"Spot instances for training (70-90% savings). Feature Store ensures training/serving consistency. SageMaker Pipelines for reproducible MLOps workflows."},
+  {id:"Bedrock",label:"Bedrock",cat:"ML & AI",r:13,what:"Access foundation models via API — no GPU management needed.",how:"FMs served by AWS. Knowledge Bases for RAG (auto vector store). Agents for multi-step tool use. Guardrails for content filtering. Fine-tuning for model customization. AgentCore for deploying AI agents with policy boundaries.",feats:["Amazon Nova, Claude, Llama, Titan, Mistral, Cohere, AI21","Knowledge Bases for RAG","Agents with tool use + function calling","AgentCore (agent deployment + monitoring)","Guardrails (PII, toxicity, hallucination)","Model evaluation","Fine-tuning + continued pre-training","18+ open-weight models supported"],uses:["Enterprise chatbots","Document summarization","Code generation + review","RAG applications","Content generation","AI-powered search"],price:"Per 1K input/output tokens (model-dependent). Provisioned throughput available.",tip:"Amazon Nova models offer best price-performance for most tasks. Knowledge Bases for enterprise RAG. Guardrails for PII and content safety. AgentCore for production agent deployments."},
+  {id:"Rekognition",label:"Rekognition",cat:"ML & AI",r:11,what:"Computer vision API for images and video. No ML expertise needed.",how:"Pre-trained deep learning models served via API. Streaming video via Kinesis Video Streams. Custom Labels for domain-specific objects via transfer learning.",feats:["Object and scene detection","Facial analysis + recognition","Celebrity recognition","Text detection (OCR)","Content moderation","Custom Labels (domain-specific)","Real-time video analysis"],uses:["Media content moderation","Identity verification","Smart surveillance","Retail analytics","Document processing"],price:"Per image analyzed. Per minute of video. Custom Labels: per inference hour.",tip:"Custom Labels for domain-specific objects (products, defects). Evaluate accuracy on your actual data before production — pre-trained models vary by domain."},
+  {id:"Comprehend",label:"Comprehend",cat:"ML & AI",r:11,what:"NLP service. Extract insights from text without ML expertise.",how:"Pre-trained models for entity recognition, sentiment, key phrases, language, PII. Custom models via transfer learning. Medical variant for clinical text.",feats:["Entity recognition (people, places, orgs)","Sentiment analysis (positive/negative/mixed)","Key phrase extraction","Language detection","PII detection + redaction","Custom classification + NER","Comprehend Medical"],uses:["Customer feedback analysis","Document classification","PII redaction pipelines","Support ticket routing","Clinical text analysis"],price:"Per 100 characters of text.",tip:"Comprehend Medical for clinical/pharma text. Pair with Textract for document understanding pipelines. Custom models for domain-specific entity recognition."},
+  {id:"Textract",label:"Textract",cat:"ML & AI",r:11,what:"Extract text, forms, and tables from documents automatically.",how:"Goes beyond OCR — understands document structure. Extracts tables, forms, key-value pairs. Queries for targeted extraction. AnalyzeID for identity documents.",feats:["Printed + handwritten text","Table extraction","Form key-value extraction","Queries (targeted extraction)","AnalyzeID (driving licenses, passports)","AnalyzeExpense (invoices, receipts)","Human Review via A2I"],uses:["Document digitization","Invoice/receipt processing","Contract analysis","Identity verification","Loan application processing"],price:"Per page processed. Varies by feature used.",tip:"Combine with Comprehend for full document intelligence pipeline: Textract extracts text → Comprehend classifies/extracts entities → DynamoDB stores results."},
+  {id:"Polly",label:"Polly",cat:"ML & AI",r:10,what:"Text-to-speech. 60+ voices in 30+ languages with neural speech.",how:"Neural Text-to-Speech (NTTS) models. Supports SSML for custom pronunciation, speed, pitch. Streaming synthesis for real-time. Lexicons for custom pronunciations.",feats:["60+ neural voices","30+ languages","SSML support","Streaming synthesis","Custom lexicons","Brand voice (custom voice training)"],uses:["Accessibility features","IVR / voice assistants","E-learning narration","Podcast / audiobook generation"],price:"$4/M characters (neural). $0.40/M (standard).",tip:"Neural voices sound significantly more natural. Use SSML for numbers, dates, abbreviations — default pronunciation often wrong."},
+  {id:"Transcribe",label:"Transcribe",cat:"ML & AI",r:10,what:"Automatic speech recognition. Convert audio to text at scale.",how:"Deep learning ASR models. Speaker diarization (who said what). Custom vocabulary. Streaming and batch. Medical variant for clinical speech.",feats:["Batch + streaming transcription","Speaker diarization","Custom vocabulary + language models","Content redaction (PII)","Transcribe Medical","Call Analytics for contact centers","Subtitles output (WebVTT, SRT)"],uses:["Meeting transcription","Call center analytics","Subtitle generation","Voice interface logs","Clinical documentation"],price:"$0.024/min batch. $0.024/min streaming.",tip:"Call Analytics for contact center intelligence — includes sentiment, talk time, and issue detection. Custom vocabulary for industry-specific terms."},
+
+  // DevOps
+  {id:"cDev",label:"DevOps",cat:"DevOps",r:20,hub:true,what:"CI/CD pipelines, infrastructure as code, monitoring, and container registry.",how:"Automate software delivery and infrastructure management end-to-end.",feats:["CodePipeline, CloudFormation, CDK, ECR, CodeBuild"],uses:["Automated deployments"],price:"Mostly free or per pipeline",tip:"Infrastructure as code from day one — manual console changes create drift and incidents."},
+  {id:"CodePipeline",label:"CodePipeline",cat:"DevOps",r:12,what:"Fully managed CI/CD orchestration. Model, visualize, and automate release pipelines.",how:"Pipeline triggered by source change. Stages: Source → Build → Test → Deploy. Supports parallel + sequential actions. Manual approval gates. EventBridge for pipeline events.",feats:["CodeBuild + CodeDeploy integration","GitHub, GitLab, Bitbucket connectors","Manual approval stages","Cross-account/cross-region deployments","Pipeline variables","V2 pipelines with triggers"],uses:["Application CI/CD","Infrastructure pipeline","Multi-stage deployments","Blue/green + canary releases"],price:"V2: $0.002/action execution minute. V1: $1/active pipeline/mo.",tip:"Manual approval for production stages always. Combine with CloudFormation for full infrastructure pipelines. Use pipeline variables for environment-specific params."},
+  {id:"CodeBuild",label:"CodeBuild",cat:"DevOps",r:11,what:"Fully managed build service. Compile, test, package without build servers.",how:"Build spec (buildspec.yml) defines steps. Runs in managed container. Caches dependencies in S3. Integrates with CodePipeline, GitHub Actions, Bitbucket.",feats:["buildspec.yml configuration","Dependency caching in S3","Custom Docker build environments","VPC integration","GitHub/Bitbucket source","Concurrent builds (no queue)","Test reporting"],uses:["Compile and test code","Build Docker images","Run integration tests","Static code analysis","Security scans in CI"],price:"Per build-minute by compute type. 100 build-minutes free/mo.",tip:"Cache dependencies aggressively to cut build times. Use VPC builds when accessing private resources. Test reports for visibility into flaky tests."},
+  {id:"CodeDeploy",label:"CodeDeploy",cat:"DevOps",r:11,what:"Automate application deployments to EC2, Lambda, ECS, on-prem.",how:"Deployment groups target instances. Strategies: In-place (rolling), Blue/Green (new fleet + traffic shift). Hooks for validation at each stage. Automatic rollback on failures.",feats:["EC2, Lambda, ECS, on-premises","In-place and Blue/Green strategies","Canary + linear traffic shifting","Lifecycle hooks for validation","Auto rollback on CloudWatch alarms","AppSpec.yml configuration"],uses:["Zero-downtime deployments","Lambda version shifting","ECS blue/green","Hybrid on-prem + cloud deployments"],price:"EC2/on-prem: free. Lambda/ECS: $0.02/deployment.",tip:"Use Blue/Green for all production deployments — eliminates downtime and enables instant rollback. Set CloudWatch alarm-based auto rollback triggers."},
+  {id:"CloudFormation",label:"CloudFormation",cat:"DevOps",r:12,what:"AWS-native Infrastructure as Code. JSON or YAML template → stack of resources.",how:"Template describes resources + dependencies. CloudFormation creates/updates/deletes stacks atomically. Change sets preview updates before applying. StackSets deploy across accounts + regions.",feats:["Declarative resource definitions","Change sets for safe previews","Drift detection","Nested stacks for modularity","StackSets (multi-account/region)","Custom Resources via Lambda","AWS::CDK::Metadata for CDK stacks"],uses:["Infrastructure automation","Multi-account deployments","Environment replication","Compliance-as-code"],price:"Free. Pay only for created resources.",tip:"Always preview change sets before applying to production. Enable termination protection. CDK or SAM provide better developer experience on top of CloudFormation."},
+  {id:"CDK",label:"CDK",cat:"DevOps",r:11,what:"Define AWS infrastructure in TypeScript, Python, Java, Go, or C#.",how:"Code synthesizes to CloudFormation templates. L1 = raw CFn resources. L2 = opinionated defaults with smart patterns. L3 = complete solutions (e.g. ApplicationLoadBalancedFargateService).",feats:["TypeScript, Python, Java, C#, Go","L1/L2/L3 construct library","CDK Pipelines (self-mutating CI/CD)","CDK Nag for security checks","Escape hatches to CloudFormation","CDK Migrate (import existing infra)"],uses:["Application infrastructure","Platform team patterns","Multi-account deployments","Microservice infra automation"],price:"Free (compiles to CloudFormation).",tip:"Use L2 constructs — they encode best practices. CDK Nag for pre-deploy security scanning. Build internal L3 constructs for organizational standards."},
+  {id:"ECR",label:"ECR",cat:"DevOps",r:11,what:"Managed OCI-compliant container image registry. Store, share, deploy.",how:"Images encrypted at rest. Lifecycle policies for old image cleanup. Enhanced scanning via Inspector for CVEs. Pull-through cache for Docker Hub / public images. Public Gallery for open-source.",feats:["Private + public registries","Lifecycle policies (auto-cleanup)","Enhanced vulnerability scanning (Inspector)","Cross-region + cross-account replication","Pull-through cache","OCI artifact support"],uses:["Docker/OCI image storage","ECS/EKS image source","CI/CD artifact storage","Public image distribution"],price:"$0.10/GB/mo private storage. Data transfer out costs.",tip:"Enable enhanced scanning (Inspector). Lifecycle policies to delete untagged/old images and control storage costs. Replicate to multiple regions for EKS/ECS."},
+  {id:"SAM",label:"SAM",cat:"DevOps",r:10,what:"Serverless Application Model — simplified CloudFormation for Lambda apps.",how:"SAM template extends CloudFormation. Transforms into full CloudFormation template. SAM CLI for local Lambda testing, building, deploying. Built-in best practices for serverless.",feats:["Simplified Lambda function definitions","API Gateway shortcuts","Local testing with sam local","sam build + deploy","Event source mappings","Globals for shared config","Policy templates for common patterns"],uses:["Serverless API backends","Lambda function deployment","Local serverless development","Serverless application packaging"],price:"Free (SAM compiles to CloudFormation).",tip:"SAM CLI for local Lambda testing is invaluable. Use sam build + sam deploy for consistent deployments. Good starting point before CDK for pure serverless projects."},
+
+  // Management
+  {id:"cMgt",label:"Management",cat:"Management",r:20,hub:true,what:"Monitor, govern, audit, cost-optimize, and operate your AWS environment.",how:"Observability, governance, and operational tools for production readiness.",feats:["CloudWatch, Organizations, CloudTrail, Config, Cost Explorer"],uses:["All production workloads"],price:"Per metric/event/rule",tip:"Set up monitoring, alerting, tagging, and governance from day one — not retroactively."},
+  {id:"CloudWatch",label:"CloudWatch",cat:"Management",r:13,what:"Unified observability: metrics, logs, alarms, dashboards, anomaly detection.",how:"Services emit metrics. Log Groups store logs. Metric Math for derived metrics. Composite alarms reduce noise. Container Insights for ECS/EKS. Synthetics for canary testing.",feats:["Metrics (15mo retention)","Log Insights (SQL-like queries)","Composite + metric alarms","Dashboards + automatic dashboards","Anomaly Detection (ML)","Container Insights (ECS/EKS/EC2)","Evidently (feature flags + experiments)","Synthetics (canary tests)","RUM (real user monitoring)"],uses:["Infrastructure monitoring","Application performance","On-call alerting","Cost alarms","SLO/SLA tracking","Canary testing"],price:"$0.30/metric/mo. $0.50/GB log ingestion. $0.10/alarm/mo.",tip:"Embedded Metric Format for Lambda structured logs + metrics. Composite alarms reduce alert fatigue. Container Insights for ECS/EKS — enables per-container metrics."},
+  {id:"Organizations",label:"Organizations",cat:"Management",r:12,what:"Central management for multiple AWS accounts. Policies, billing, governance.",how:"Management account at root. OUs organize by BU/env. SCPs restrict what accounts can do — even root can't exceed SCP. Consolidated billing enables volume discounts.",feats:["Service Control Policies (SCPs)","Tag policies","Backup policies","Delegated admin for AWS services","AWS Control Tower (landing zones)","Consolidated billing + volume discounts","AWS Config + CloudTrail org-wide"],uses:["Enterprise multi-account strategy","Environment isolation (dev/staging/prod)","Cost allocation by BU","Preventive security guardrails"],price:"Free service.",tip:"Every team/app in its own account. OUs for environment separation. Control Tower for opinionated landing zone setup with pre-built guardrails."},
+  {id:"CloudTrail",label:"CloudTrail",cat:"Management",r:12,what:"Record every AWS API call. Full audit trail: who did what, when, from where.",how:"Every API call creates an event (management events free, 1 copy). Data events add object-level granularity. CloudTrail Lake stores events for 11yr and supports SQL queries.",feats:["Management events (free 1 copy per region)","Data events (S3 object, Lambda, DynamoDB)","CloudTrail Insights (anomaly detection)","CloudTrail Lake (SQL queries, 11yr retention)","Log file integrity validation","Organization trails (all accounts)"],uses:["Security audit trail","Compliance evidence","Incident investigation","Change tracking","Anomaly detection"],price:"1 free management copy. Data events: $0.10/100K. Lake: $2.75/GB ingested.",tip:"Enable organization trail to capture all accounts. Validate log integrity (detects tampering). Alert immediately on root account usage or console sign-in without MFA."},
+  {id:"AWSConfig",label:"AWS Config",cat:"Management",r:12,what:"Continuous recording and compliance evaluation of AWS resource configurations.",how:"Config recorder tracks every configuration change. Rules evaluate compliance (150+ managed, or custom Lambda/Guard). Remediation actions auto-fix violations. Conformance Packs bundle rules.",feats:["150+ AWS managed Config rules","Custom rules (Lambda or Guard DSL)","Conformance Packs (CIS, PCI, HIPAA, NIST)","Automated remediation actions","Multi-account/region aggregation","Configuration history + timeline","Resource relationships map"],uses:["Continuous compliance monitoring","Security baseline enforcement","Change audit + drift detection","Regulatory evidence (SOC2, PCI, HIPAA)"],price:"$0.003/configuration item. $0.001/rule evaluation.",tip:"Enable in all accounts/regions via Organizations. Conformance Packs for framework compliance. Auto-remediate S3 public access and open Security Group rules."},
+  {id:"CostExplorer",label:"Cost Explorer",cat:"Management",r:11,what:"Visualize, understand, and manage AWS spend. Rightsizing + savings.",how:"Analyzes cost/usage data with filters. Rightsizing recommendations for EC2. Savings Plans recommendations. Cost Anomaly Detection uses ML to flag unexpected spend.",feats:["Cost and usage reports","Rightsizing recommendations (EC2)","Savings Plans + RI recommendations","Cost Anomaly Detection (ML)","Reservations utilization/coverage","Cost forecast (12mo)","Tag-based cost allocation"],uses:["Cost optimization","Budget tracking","Chargeback/showback by team","Savings Plans purchase decisions"],price:"$0.01/API request (beyond 1M/mo).",tip:"Tag every resource for cost allocation — untagged resources are unallocatable. Review rightsizing monthly. Set budget alerts — don't wait for the bill."},
+  {id:"SystemsManager",label:"Systems Manager",cat:"Management",r:11,what:"Operations management for EC2 and hybrid infrastructure at scale.",how:"SSM Agent on instances. Session Manager for SSH-free shell access. Patch Manager for OS patching. Parameter Store for config. Run Command for remote execution. Fleet Manager for inventory.",feats:["Session Manager (SSH-free access)","Patch Manager (OS patching)","Parameter Store (free config/secrets)","Run Command (remote execution)","Inventory (software/config audit)","OpsCenter (operational issues)","Change Manager (change approval)","Maintenance Windows"],uses:["SSH-free EC2 access","Automated OS patching","Configuration management","Remote script execution","Incident investigation"],price:"Most features free. Advanced Tier Parameter Store: $0.05/parameter/mo.",tip:"Session Manager over bastion hosts — no open port 22, full session logging. Parameter Store for non-sensitive config (Secrets Manager for secrets needing rotation)."},
+  {id:"ControlTower",label:"Control Tower",cat:"Management",r:10,what:"Automated landing zone setup for multi-account AWS environments.",how:"Extends AWS Organizations. Pre-configures account factory, guardrails (SCPs + Config rules), logging accounts, security tooling. Account Vending Machine for new accounts.",feats:["Automated account factory","Pre-built guardrails (preventive + detective)","Integrated with Organizations, CloudTrail, Config","Security and logging account baselines","Account customization via CfCT","AWS Service Catalog integration"],uses:["New AWS environment setup","Enterprise landing zone","Multi-account governance baseline","Standardized account provisioning"],price:"Free (pay for created resources).",tip:"Use Control Tower for new multi-account environments — much faster than building from scratch. Customize via Account Factory for Terraform (AFT) for code-based account provisioning."},
+
+  // New services (2025-2026)
+  {id:"S3Vectors",label:"S3 Vectors",cat:"Storage",r:11,what:"Store and query up to 2 billion vectors per index directly in S3.",how:"Purpose-built vector storage in S3. Supports 100ms query latency. Native integration with Bedrock Knowledge Bases. No separate vector DB infrastructure needed.",feats:["2 billion vectors per index","100ms query latency","Native S3 integration","Bedrock Knowledge Bases compatible","Metadata filtering","Pay-per-query pricing"],uses:["AI/ML vector search","RAG applications","Semantic search","Recommendation engines","Image similarity search"],price:"Per vector stored + per query. Much cheaper than standalone vector DBs.",tip:"Use S3 Vectors for RAG at massive scale — avoids running OpenSearch or Pinecone. Pairs perfectly with Bedrock Knowledge Bases."},
+  {id:"Nova",label:"Amazon Nova",cat:"ML & AI",r:12,what:"AWS's own family of foundation models — text, image, video generation.",how:"Nova Micro (text-only, fast), Nova Lite (multimodal, low cost), Nova Pro (balanced), Nova Premier (complex reasoning). Nova Canvas for image generation, Nova Reel for video generation. Available via Bedrock.",feats:["Nova Micro (text, ultra-fast)","Nova Lite (multimodal, low cost)","Nova Pro (balanced accuracy/speed)","Nova Premier (complex reasoning)","Nova Canvas (image generation)","Nova Reel (video generation)","1M token context window (Nova 2)"],uses:["Enterprise chat + Q&A","Document understanding","Image + video generation","Code generation","Multimodal reasoning"],price:"Per 1K input/output tokens. Significantly cheaper than third-party models on Bedrock.",tip:"Nova Pro is the sweet spot for most enterprise use cases — strong reasoning at much lower cost than Claude/GPT. Nova Micro for high-volume simple tasks."},
+  {id:"QDeveloper",label:"Q Developer",cat:"DevOps",r:11,what:"AI-powered coding assistant built into IDEs and AWS Console.",how:"Code generation, transformation, debugging, and security scanning powered by Amazon foundation models. Deep AWS integration for infrastructure code, CLI commands, and Console actions.",feats:["Code generation + completion","Code transformation (Java upgrades, .NET modernization)","Security vulnerability scanning","AWS Console integration","CLI command generation","Agent for autonomous coding tasks"],uses:["Code authoring + review","Application modernization","Security remediation","AWS infrastructure coding","Debugging + troubleshooting"],price:"Free tier (limited). Pro: $19/user/mo.",tip:"Q Developer Agent can autonomously implement features and fix bugs. Use /transform for Java 8→17 upgrades. Security scanning catches vulnerabilities before commit."},
+];
+
+const EDGES = [
+  ["AWS","cCmp"],["AWS","cSto"],["AWS","cDB"],["AWS","cNet"],["AWS","cSec"],["AWS","cInt"],["AWS","cAna"],["AWS","cML"],["AWS","cDev"],["AWS","cMgt"],
+  ["cCmp","EC2"],["cCmp","Lambda"],["cCmp","ECS"],["cCmp","EKS"],["cCmp","Fargate"],["cCmp","Batch"],["cCmp","Lightsail"],["cCmp","Outposts"],["cCmp","WaveLength"],
+  ["cSto","S3"],["cSto","EBS"],["cSto","EFS"],["cSto","Glacier"],["cSto","StorageGW"],["cSto","FSx"],
+  ["cDB","RDS"],["cDB","Aurora"],["cDB","DynamoDB"],["cDB","ElastiCache"],["cDB","Redshift"],["cDB","DocumentDB"],["cDB","Neptune"],["cDB","QLDB"],["cDB","Timestream"],
+  ["cNet","VPC"],["cNet","CloudFront"],["cNet","Route53"],["cNet","ELB"],["cNet","TGW"],["cNet","DirectConnect"],["cNet","GlobalAccel"],["cNet","VPNGateway"],
+  ["cSec","IAM"],["cSec","Cognito"],["cSec","KMS"],["cSec","WAF"],["cSec","GuardDuty"],["cSec","SecurityHub"],["cSec","Inspector"],["cSec","Macie"],["cSec","SecretsManager"],["cSec","CertMgr"],
+  ["cInt","SQS"],["cInt","SNS"],["cInt","EventBridge"],["cInt","APIGW"],["cInt","StepFunctions"],["cInt","AppSync"],["cInt","MQ"],
+  ["cAna","Athena"],["cAna","Kinesis"],["cAna","Glue"],["cAna","OpenSearch"],["cAna","EMR"],["cAna","QuickSight"],["cAna","DataFirehose"],
+  ["cML","SageMaker"],["cML","Bedrock"],["cML","Rekognition"],["cML","Comprehend"],["cML","Textract"],["cML","Polly"],["cML","Transcribe"],
+  ["cDev","CodePipeline"],["cDev","CodeBuild"],["cDev","CodeDeploy"],["cDev","CloudFormation"],["cDev","CDK"],["cDev","ECR"],["cDev","SAM"],
+  ["cMgt","CloudWatch"],["cMgt","Organizations"],["cMgt","CloudTrail"],["cMgt","AWSConfig"],["cMgt","CostExplorer"],["cMgt","SystemsManager"],["cMgt","ControlTower"],
+  // Cross-service
+  ["S3","Athena"],["S3","Glue"],["S3","Glacier"],["S3","SageMaker"],["S3","Bedrock"],
+  ["Lambda","APIGW"],["Lambda","SQS"],["Lambda","EventBridge"],["Lambda","StepFunctions"],
+  ["ECS","ECR"],["EKS","ECR"],["ECS","Fargate"],["EKS","Fargate"],
+  ["RDS","SecretsManager"],["Aurora","SecretsManager"],["Aurora","RDS"],
+  ["CloudFront","WAF"],["APIGW","WAF"],["CloudFront","S3"],
+  ["Kinesis","OpenSearch"],["Kinesis","S3"],["DataFirehose","S3"],["DataFirehose","OpenSearch"],
+  ["CloudFormation","CDK"],["CDK","CloudFormation"],["CodePipeline","CloudFormation"],["CodePipeline","ECR"],["CodePipeline","CodeBuild"],["CodePipeline","CodeDeploy"],
+  ["VPC","TGW"],["VPC","DirectConnect"],["VPC","VPNGateway"],
+  ["GuardDuty","SecurityHub"],["Inspector","SecurityHub"],["Macie","SecurityHub"],
+  ["Glue","Athena"],["Glue","Redshift"],["EMR","S3"],
+  ["CloudWatch","Organizations"],["CloudTrail","Organizations"],["AWSConfig","Organizations"],
+  ["SageMaker","S3"],["Bedrock","S3"],["Textract","Comprehend"],
+  ["ControlTower","Organizations"],["Organizations","CloudTrail"],
+  // New service edges
+  ["cSto","S3Vectors"],["S3Vectors","S3"],["S3Vectors","Bedrock"],
+  ["cML","Nova"],["Nova","Bedrock"],
+  ["cDev","QDeveloper"],["QDeveloper","CodePipeline"],["QDeveloper","CodeBuild"],
+];
+
+// === STATE ===
+const nMap = {};
+NODES.forEach(n => nMap[n.id] = n);
+let scale=1, tx=0, ty=0, panning=false, pStart=null, vStart=null;
+let hovered=null, selected=null, activeCat=null, searchSet=null;
+let isDark = true;
+
+// Animation state
+let targetScale=1, targetTx=0, targetTy=0;
+let velX=0, velY=0; // pan momentum
+let animTime=0;
+let entryProgress=0; // 0→1 for entry animation
+let entryStartTime=0;
+const ENTRY_DURATION=1200;
+const W=1000, H=860;
+const cvs=document.getElementById("cvs");
+const ctx=cvs.getContext("2d");
+const mmCvs=document.getElementById("mm-cvs");
+const mmCtx=mmCvs.getContext("2d");
+
+// Edge animation state
+let dashOffset=0;
+
+// === THEME ===
+function toggleTheme(){
+  isDark = !isDark;
+  document.documentElement.setAttribute("data-theme", isDark ? "" : "light");
+  document.getElementById("theme-btn").textContent = isDark ? "🌙" : "☀️";
+  render();
+}
+
+// === FULLSCREEN ===
+function toggleFullscreen(){
+  if(!document.fullscreenElement) document.getElementById("app").requestFullscreen().catch(()=>{});
+  else document.exitFullscreen();
+}
+
+// === HELP ===
+function toggleHelp(){
+  document.getElementById("help-overlay").classList.toggle("show");
+}
+
+// === POSITIONS ===
+function initPositions(){
+  const cx=500,cy=430;
+  nMap["AWS"].x=cx; nMap["AWS"].y=cy;
+  const hubs=["cCmp","cSto","cDB","cNet","cSec","cInt","cAna","cML","cDev","cMgt"];
+  hubs.forEach((h,i)=>{
+    const a=(i/hubs.length)*Math.PI*2-Math.PI/2;
+    nMap[h].x=cx+Math.cos(a)*210; nMap[h].y=cy+Math.sin(a)*180;
+  });
+  const kids={
+    cCmp:["EC2","Lambda","ECS","EKS","Fargate","Batch","Lightsail","Outposts","WaveLength"],
+    cSto:["S3","EBS","EFS","Glacier","StorageGW","FSx","S3Vectors"],
+    cDB:["RDS","Aurora","DynamoDB","ElastiCache","Redshift","DocumentDB","Neptune","QLDB","Timestream"],
+    cNet:["VPC","CloudFront","Route53","ELB","TGW","DirectConnect","GlobalAccel","VPNGateway"],
+    cSec:["IAM","Cognito","KMS","WAF","GuardDuty","SecurityHub","Inspector","Macie","SecretsManager","CertMgr"],
+    cInt:["SQS","SNS","EventBridge","APIGW","StepFunctions","AppSync","MQ"],
+    cAna:["Athena","Kinesis","Glue","OpenSearch","EMR","QuickSight","DataFirehose"],
+    cML:["SageMaker","Bedrock","Rekognition","Comprehend","Textract","Polly","Transcribe","Nova"],
+    cDev:["CodePipeline","CodeBuild","CodeDeploy","CloudFormation","CDK","ECR","SAM","QDeveloper"],
+    cMgt:["CloudWatch","Organizations","CloudTrail","AWSConfig","CostExplorer","SystemsManager","ControlTower"],
+  };
+  Object.entries(kids).forEach(([hub,children])=>{
+    const p=nMap[hub];
+    const aBase=Math.atan2(p.y-cy, p.x-cx);
+    const spread=Math.min(1.2, 0.85+children.length*0.04);
+    children.forEach((kid,i)=>{
+      const a=aBase+(i-(children.length-1)/2)*(spread/Math.max(children.length-1,1));
+      const d=150+children.length*3;
+      if(nMap[kid]){nMap[kid].x=p.x+Math.cos(a)*d; nMap[kid].y=p.y+Math.sin(a)*d;}
+    });
+  });
+  // Store home positions and random phase for ambient animation
+  NODES.forEach(n=>{
+    n.homeX=n.x; n.homeY=n.y;
+    n.phase=Math.random()*Math.PI*2;
+    n.phaseY=Math.random()*Math.PI*2;
+    // For entry animation: start at center
+    n.drawX=cx; n.drawY=cy;
+  });
+}
+
+// === VISIBILITY & HELPERS ===
+function visible(n){
+  if(activeCat && n.cat!==activeCat && n.id!=="AWS" && !n.hub) return false;
+  if(activeCat && n.hub && n.cat!==activeCat) return false;
+  if(searchSet && !searchSet.has(n.id)) return false;
+  return true;
+}
+function nodeAlpha(n){ return visible(n)?1:0.06; }
+function edgeAlpha(a,b){ return (visible(nMap[a])&&visible(nMap[b]))?0.35:0.04; }
+function getCat(n){ return CATS[n.cat]||{c:"#888",bg:"#eee",tc:"#333"}; }
+
+// === ANIMATION: Update positions each frame ===
+function updatePositions(t){
+  animTime=t*0.001; // seconds
+  dashOffset-=0.4;
+
+  // Entry animation
+  if(entryProgress<1){
+    const elapsed=t-entryStartTime;
+    entryProgress=Math.min(1, elapsed/ENTRY_DURATION);
+  }
+
+  // Smooth zoom/pan interpolation
+  const lerpRate=0.12;
+  scale+=(targetScale-scale)*lerpRate;
+  if(!panning){
+    // Apply momentum
+    tx+=velX; ty+=velY;
+    velX*=0.92; velY*=0.92;
+    if(Math.abs(velX)<0.3) velX=0;
+    if(Math.abs(velY)<0.3) velY=0;
+    // Lerp to target
+    tx+=(targetTx-tx)*lerpRate;
+    ty+=(targetTy-ty)*lerpRate;
+  }
+
+  // Compute draw positions for each node
+  NODES.forEach(n=>{
+    if(!n.homeX) return;
+    // Entry easing (cubic out)
+    const stagger = n.id==="AWS"?0 : n.hub?0.05 : 0.15;
+    const ep=Math.max(0, Math.min(1, (entryProgress-stagger)/(1-stagger)));
+    const ease=1-Math.pow(1-ep,3); // cubic ease-out
+
+    const baseX=500+(n.homeX-500)*ease;
+    const baseY=430+(n.homeY-430)*ease;
+
+    // Ambient floating
+    let fx=0, fy=0;
+    if(ep>=1){
+      if(n.id==="AWS"){
+        // Root: very subtle
+        fx=Math.sin(animTime*0.2+n.phase)*1.5;
+        fy=Math.cos(animTime*0.25+n.phaseY)*1;
+      } else if(n.hub){
+        // Hub: gentle sway
+        fx=Math.sin(animTime*0.35+n.phase)*2.5;
+        fy=Math.cos(animTime*0.3+n.phaseY)*2;
+      } else {
+        // Leaf: more lively orbit
+        fx=Math.sin(animTime*0.5+n.phase)*4;
+        fy=Math.cos(animTime*0.6+n.phaseY)*3;
+      }
+    }
+
+    // Hover ripple: neighbors nudge toward hovered node
+    let rx=0, ry=0;
+    if(hovered && hovered!==n.id){
+      const hn=nMap[hovered];
+      if(hn){
+        const isNeighbor=EDGES.some(([a,b])=>(a===hovered&&b===n.id)||(b===hovered&&a===n.id));
+        if(isNeighbor){
+          const dx=hn.drawX-n.drawX, dy=hn.drawY-n.drawY;
+          const dist=Math.hypot(dx,dy)||1;
+          rx=(dx/dist)*3; ry=(dy/dist)*3;
+        }
+      }
+    }
+
+    n.drawX=baseX+fx+rx;
+    n.drawY=baseY+fy+ry;
+  });
+}
+
+// === DRAWING ===
+function drawScene(){
+  const cw=cvs.width, ch=cvs.height;
+  ctx.clearRect(0,0,cw,ch);
+  ctx.save();
+  ctx.translate(tx+cw/2, ty+ch/2);
+  ctx.scale(scale,scale);
+  ctx.translate(-W/2,-H/2);
+
+  // Curved edges
+  EDGES.forEach(([a,b])=>{
+    const na=nMap[a],nb=nMap[b];
+    if(!na||!nb||!na.drawX||!nb.drawX) return;
+    const al=edgeAlpha(a,b);
+    const isHL = selected && (selected.id===a||selected.id===b);
+    const isHovHL = hovered && (hovered===a||hovered===b);
+    const mx=(na.drawX+nb.drawX)/2, my=(na.drawY+nb.drawY)/2;
+    const dx=nb.drawX-na.drawX, dy=nb.drawY-na.drawY;
+    const len=Math.hypot(dx,dy)||1;
+    const off=Math.min(25, len*0.08);
+    const cpx=mx+(-dy/len)*off;
+    const cpy=my+(dx/len)*off;
+
+    ctx.beginPath();
+    ctx.moveTo(na.drawX,na.drawY);
+    ctx.quadraticCurveTo(cpx,cpy,nb.drawX,nb.drawY);
+
+    if(isHL||isHovHL){
+      ctx.strokeStyle=getCat(na).c;
+      ctx.lineWidth=isHL?2:1.5;
+      ctx.setLineDash([6,8]);
+      ctx.lineDashOffset=dashOffset;
+      ctx.stroke();
+      ctx.setLineDash([]);
+    } else {
+      ctx.strokeStyle=`rgba(160,160,160,${al})`;
+      ctx.lineWidth=0.7;
+      ctx.stroke();
+    }
+  });
+
+  // Nodes
+  NODES.forEach(n=>{
+    if(!n.drawX) return;
+    const al=nodeAlpha(n);
+    const cat=getCat(n);
+    let r=n.r||(n.hub?18:12);
+    const isSel=selected&&selected.id===n.id;
+    const isHov=hovered===n.id;
+    ctx.globalAlpha=al;
+
+    // Hub breathing: scale oscillation
+    if(n.hub && entryProgress>=1){
+      r=r*(1+Math.sin(animTime*0.8+n.phase)*0.025);
+    }
+
+    // Glow on hover
+    if(isHov && al>0.5){
+      ctx.save();
+      ctx.shadowColor=cat.c;
+      ctx.shadowBlur=20;
+      ctx.beginPath(); ctx.arc(n.drawX,n.drawY,r+3,0,Math.PI*2);
+      ctx.fillStyle="transparent"; ctx.fill();
+      ctx.restore();
+    }
+
+    // Pulse ring on selected
+    if(isSel){
+      const pulseR=r+6+Math.sin(animTime*3)*3;
+      ctx.beginPath(); ctx.arc(n.drawX,n.drawY,pulseR,0,Math.PI*2);
+      ctx.strokeStyle=cat.c+"44"; ctx.lineWidth=2; ctx.stroke();
+      ctx.beginPath(); ctx.arc(n.drawX,n.drawY,r+4,0,Math.PI*2);
+      ctx.strokeStyle=cat.c; ctx.lineWidth=2; ctx.stroke();
+    }
+
+    // Node circle
+    ctx.beginPath(); ctx.arc(n.drawX,n.drawY,r+(isHov?3:0),0,Math.PI*2);
+    if(n.id==="AWS"){
+      const grad=ctx.createRadialGradient(n.drawX-r*0.3,n.drawY-r*0.3,r*0.1,n.drawX,n.drawY,r);
+      grad.addColorStop(0,"#2a2a5e"); grad.addColorStop(1,"#0e0e24");
+      ctx.fillStyle=grad;
+      // Root glow
+      ctx.save();
+      ctx.shadowColor="#378ADD";
+      ctx.shadowBlur=15+Math.sin(animTime*1.5)*5;
+      ctx.fill();
+      ctx.restore();
+    } else if(n.hub){
+      const grad=ctx.createRadialGradient(n.drawX-r*0.2,n.drawY-r*0.2,r*0.1,n.drawX,n.drawY,r);
+      grad.addColorStop(0,cat.c); grad.addColorStop(1,cat.c+"cc");
+      ctx.fillStyle=grad;
+      ctx.fill();
+    } else {
+      ctx.fillStyle=isDark ? cat.c+"22" : cat.bg;
+      ctx.fill();
+    }
+
+    // Border
+    if(isHov && al>0.5){
+      ctx.save(); ctx.shadowColor=cat.c; ctx.shadowBlur=14;
+      ctx.strokeStyle=cat.c; ctx.lineWidth=1.5; ctx.stroke();
+      ctx.restore();
+    } else {
+      ctx.strokeStyle=n.hub||n.id==="AWS"?cat.c:cat.c+"66";
+      ctx.lineWidth=n.id==="AWS"?2.5:0.8;
+      ctx.stroke();
+    }
+
+    // Label
+    const fs=n.id==="AWS"?13:n.hub?10:9;
+    ctx.font=`${n.hub||isSel?600:400} ${fs}px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif`;
+    ctx.textAlign="center"; ctx.textBaseline="middle";
+    ctx.fillStyle=n.id==="AWS"||n.hub?"#fff":isDark?cat.c:cat.tc;
+    ctx.globalAlpha=al;
+    const words=n.label.split(" "), maxW=r*1.9;
+    if(words.length>1&&ctx.measureText(n.label).width>maxW){
+      const mid=Math.ceil(words.length/2);
+      ctx.fillText(words.slice(0,mid).join(" "),n.drawX,n.drawY-5);
+      ctx.fillText(words.slice(mid).join(" "),n.drawX,n.drawY+7);
+    } else {
+      ctx.fillText(n.label,n.drawX,n.drawY);
+    }
+    ctx.globalAlpha=1;
+  });
+  ctx.restore();
+}
+
+function drawMinimap(){
+  const mw=100,mh=80;
+  mmCtx.clearRect(0,0,mw,mh);
+  const scx=mw/W, scy=mh/H;
+  NODES.forEach(n=>{
+    if(!n.drawX) return;
+    const cat=getCat(n);
+    mmCtx.beginPath();
+    mmCtx.arc(n.drawX*scx, n.drawY*scy, Math.max(1.5,n.r*scx*0.6), 0, Math.PI*2);
+    mmCtx.fillStyle=n.id==="AWS"?"#1a1a2e":n.hub?cat.c:cat.bg+"cc";
+    mmCtx.fill();
+  });
+  const cw=cvs.width, ch=cvs.height;
+  const vx=(-tx-cw/2)/scale+W/2, vy=(-ty-ch/2)/scale+H/2;
+  const vw=cw/scale, vh=ch/scale;
+  mmCtx.strokeStyle="rgba(100,100,100,0.6)";
+  mmCtx.lineWidth=1;
+  mmCtx.strokeRect(vx*scx, vy*scy, vw*scx, vh*scy);
+}
+
+// Always-running animation loop
+function gameLoop(t){
+  updatePositions(t);
+  drawScene();
+  drawMinimap();
+  requestAnimationFrame(gameLoop);
+}
+function render(){ /* compatibility: single frame */ }
+function startAnim(){} // no-op, loop always runs
+function stopAnim(){} // no-op
+
+// === HIT TESTING ===
+function getNode(ex,ey){
+  const cw=cvs.width, ch=cvs.height;
+  const wx=(ex-cw/2-tx)/scale+W/2;
+  const wy=(ey-ch/2-ty)/scale+H/2;
+  for(let i=NODES.length-1;i>=0;i--){
+    const n=NODES[i]; if(!n.drawX) continue;
+    if(Math.hypot(wx-n.drawX,wy-n.drawY)<=(n.r||12)+5) return n;
+  }
+  return null;
+}
+
+// === SIDEBAR ===
+function openSidebar(n){
+  stopAnim();
+  selected=n;
+  const cat=CATS[n.cat]||{c:"#888"};
+  const sb=document.getElementById("sidebar");
+  sb.classList.add("open");
+  document.getElementById("sb-name").textContent=n.label;
+  document.getElementById("sb-cat").innerHTML=`<span style="font-size:11px;padding:3px 10px;border-radius:12px;background:${cat.bg||"#eee"};color:${cat.tc||"#333"};font-weight:500">${n.cat==="root"?"AWS Platform":n.cat}</span>`;
+
+  const sections = [
+    {label:"What it is", content:`<div class="sb-text">${n.what||""}</div>`},
+    {label:"How it works", content:`<div class="sb-text">${n.how||""}</div>`},
+    {label:"Key features", content:(n.feats||[]).map(f=>`<div class="sb-feat">• ${f}</div>`).join("")},
+    {label:"Use cases", content:(n.uses||[]).map(u=>`<span class="sb-tag">${u}</span>`).join("")},
+    {label:"Pricing", content:`<div class="sb-text">${n.price||""}</div>`},
+    {label:"SA tip", content:`<div class="sb-tip">${n.tip||""}</div>`},
+  ];
+
+  document.getElementById("sb-body").innerHTML = sections.map(s =>
+    `<div class="sb-section">
+      <div class="sb-section-header" onclick="this.parentElement.classList.toggle('collapsed')">
+        <span class="sb-label">${s.label}</span><span class="sb-toggle">▼</span>
+      </div>
+      <div class="sb-content">${s.content}</div>
+    </div>`
+  ).join("");
+  startAnim();
+}
+
+function closeSidebar(){ document.getElementById("sidebar").classList.remove("open"); selected=null; }
+
+// === ZOOM / PAN ===
+function doZoom(f){
+  targetScale=Math.min(4,Math.max(0.25,targetScale*f));
+}
+
+function resetView(){ targetScale=1; targetTx=0; targetTy=0; velX=0; velY=0; activeCat=null; searchSet=null;
+  document.getElementById("search").value="";
+  document.getElementById("search-clear").style.display="none";
+  document.querySelectorAll(".cat-btn").forEach(b=>b.classList.remove("active"));
+  document.querySelectorAll(".cat-btn")[0]?.classList.add("active");
+  updateCount();
+}
+
+function fitView(){
+  const vis=NODES.filter(n=>n.homeX&&visible(n));
+  if(!vis.length) return;
+  let minX=Infinity,maxX=-Infinity,minY=Infinity,maxY=-Infinity;
+  vis.forEach(n=>{
+    const r=n.r||12;
+    minX=Math.min(minX,n.homeX-r); maxX=Math.max(maxX,n.homeX+r);
+    minY=Math.min(minY,n.homeY-r); maxY=Math.max(maxY,n.homeY+r);
+  });
+  const bw=maxX-minX+80, bh=maxY-minY+80;
+  const cw=cvs.width, ch=cvs.height;
+  targetScale=Math.min(cw/bw, ch/bh, 2);
+  const cx=(minX+maxX)/2, cy=(minY+maxY)/2;
+  targetTx=(W/2-cx)*targetScale; targetTy=(H/2-cy)*targetScale;
+  velX=0; velY=0;
+}
+
+function updateCount(){
+  const vis=NODES.filter(n=>visible(n)&&n.cat!=="root"&&!n.hub).length;
+  document.getElementById("node-count").textContent=`${vis} services`;
+}
+
+// === SEARCH ===
+function onSearch(){
+  const q=document.getElementById("search").value.trim().toLowerCase();
+  document.getElementById("search-clear").style.display=q?"block":"none";
+  activeCat=null;
+  document.querySelectorAll(".cat-btn").forEach(b=>b.classList.remove("active"));
+  document.querySelectorAll(".cat-btn")[0]?.classList.add("active");
+  if(!q){ searchSet=null; updateCount(); return; }
+  searchSet=new Set();
+  NODES.forEach(n=>{
+    const match=n.label.toLowerCase().includes(q)||(n.what||"").toLowerCase().includes(q)||(n.cat||"").toLowerCase().includes(q)||(n.uses||[]).some(u=>u.toLowerCase().includes(q));
+    if(match){
+      searchSet.add(n.id);
+      if(n.cat&&nMap[n.cat]) searchSet.add(n.cat);
+      searchSet.add("AWS");
+    }
+  });
+  updateCount();
+}
+
+function clearSearch(){
+  document.getElementById("search").value="";
+  document.getElementById("search-clear").style.display="none";
+  searchSet=null;
+  updateCount();
+  document.getElementById("search").focus();
+}
+
+function setCat(cat){
+  activeCat=activeCat===cat?null:cat;
+  searchSet=null;
+  document.getElementById("search").value="";
+  document.getElementById("search-clear").style.display="none";
+  document.querySelectorAll(".cat-btn").forEach(b=>b.classList.remove("active"));
+  if(!activeCat){
+    document.querySelectorAll(".cat-btn")[0]?.classList.add("active");
+  } else {
+    document.querySelectorAll(`.cat-btn[data-cat="${activeCat}"]`)[0]?.classList.add("active");
+  }
+  updateCount();
+}
+
+// === EXPORT PNG ===
+function exportPNG(){
+  const link=document.createElement("a");
+  link.download="aws-mindmap.png";
+  link.href=cvs.toDataURL("image/png");
+  link.click();
+}
+
+// === BUILD UI ===
+function buildFilters(){
+  const container=document.getElementById("cat-filters");
+  const allBtn=document.createElement("button");
+  allBtn.className="cat-btn active"; allBtn.textContent="All";
+  allBtn.style.borderColor="var(--accent)";
+  allBtn.addEventListener("click",()=>{activeCat=null;searchSet=null;document.getElementById("search").value="";document.getElementById("search-clear").style.display="none";document.querySelectorAll(".cat-btn").forEach(b=>b.classList.remove("active"));allBtn.classList.add("active");updateCount();render();});
+  container.appendChild(allBtn);
+
+  Object.entries(CATS).forEach(([cat,c])=>{
+    const btn=document.createElement("button");
+    btn.className="cat-btn"; btn.dataset.cat=cat;
+    btn.textContent=cat;
+    btn.style.borderColor=c.c+"44";
+    btn.addEventListener("click",()=>setCat(cat));
+    btn.addEventListener("mouseenter",()=>{ if(!btn.classList.contains("active")){btn.style.background=isDark?c.c+"33":c.bg; btn.style.color=isDark?c.c:c.tc; btn.style.borderColor=c.c;} });
+    btn.addEventListener("mouseleave",()=>{ if(!btn.classList.contains("active")){btn.style.background=""; btn.style.color=""; btn.style.borderColor=c.c+"44";} });
+    container.appendChild(btn);
+  });
+}
+
+function buildLegend(){
+  const leg=document.getElementById("legend-wrap");
+  Object.entries(CATS).forEach(([cat,c])=>{
+    const d=document.createElement("div"); d.className="leg-item";
+    d.innerHTML=`<div class="leg-dot" style="background:${c.c}"></div><span>${cat}</span>`;
+    leg.appendChild(d);
+  });
+}
+
+// === TOOLTIP ===
+const tooltip=document.getElementById("tooltip");
+function showTooltip(n,x,y){
+  const cat=getCat(n);
+  tooltip.innerHTML=`<div class="tt-cat" style="color:${cat.c}">${n.cat==="root"?"AWS Platform":n.cat}</div><b>${n.label}</b>${n.what?n.what.substring(0,100)+"…":""}`;
+  tooltip.style.display="block";
+  const rect=document.getElementById("canvas-wrap").getBoundingClientRect();
+  let lx=x+16, ly=y-10;
+  if(lx+220>rect.width) lx=x-230;
+  if(ly<10) ly=10;
+  tooltip.style.left=lx+"px"; tooltip.style.top=ly+"px";
+}
+function hideTooltip(){ tooltip.style.display="none"; }
+
+// === CANVAS EVENTS ===
+const wrap=document.getElementById("canvas-wrap");
+
+wrap.addEventListener("mousedown",e=>{
+  const n=getNode(e.offsetX,e.offsetY);
+  if(n){ openSidebar(n); return; }
+  panning=true; pStart={x:e.clientX,y:e.clientY}; vStart={tx,ty};
+  velX=0; velY=0;
+  wrap.classList.add("panning");
+});
+wrap.addEventListener("mousemove",e=>{
+  if(panning){
+    const newTx=vStart.tx+(e.clientX-pStart.x);
+    const newTy=vStart.ty+(e.clientY-pStart.y);
+    velX=(newTx-tx)*0.3; velY=(newTy-ty)*0.3;
+    tx=newTx; ty=newTy;
+    targetTx=tx; targetTy=ty;
+    return;
+  }
+  const n=getNode(e.offsetX,e.offsetY);
+  const nid=n?n.id:null;
+  if(nid!==hovered){ hovered=nid; wrap.style.cursor=n?"pointer":"grab"; }
+  if(n) showTooltip(n,e.offsetX,e.offsetY); else hideTooltip();
+});
+wrap.addEventListener("mouseup",()=>{ panning=false; wrap.classList.remove("panning"); });
+wrap.addEventListener("mouseleave",()=>{ panning=false; wrap.classList.remove("panning"); hideTooltip(); hovered=null; });
+
+wrap.addEventListener("wheel",e=>{
+  e.preventDefault();
+  const f=e.deltaY<0?1.12:0.89;
+  const rect=wrap.getBoundingClientRect();
+  const mx=e.clientX-rect.left, my=e.clientY-rect.top;
+  const cw=cvs.width, ch=cvs.height;
+  const wx=(mx-cw/2-tx)/scale+W/2, wy=(my-ch/2-ty)/scale+H/2;
+  targetScale=Math.min(4,Math.max(0.25,targetScale*f));
+  targetTx=mx-cw/2-(wx-W/2)*targetScale; targetTy=my-ch/2-(wy-H/2)*targetScale;
+  velX=0; velY=0;
+},{passive:false});
+
+// Touch
+let lastTouch=null;
+wrap.addEventListener("touchstart",e=>{
+  if(e.touches.length===1){ lastTouch={x:e.touches[0].clientX,y:e.touches[0].clientY}; pStart=lastTouch; vStart={tx,ty}; panning=true; velX=0; velY=0; }
+},{passive:true});
+wrap.addEventListener("touchmove",e=>{
+  if(panning&&e.touches.length===1){
+    const newTx=vStart.tx+(e.touches[0].clientX-pStart.x);
+    const newTy=vStart.ty+(e.touches[0].clientY-pStart.y);
+    velX=(newTx-tx)*0.3; velY=(newTy-ty)*0.3;
+    tx=newTx; ty=newTy;
+    targetTx=tx; targetTy=ty;
+  }
+},{passive:true});
+wrap.addEventListener("touchend",e=>{
+  panning=false;
+  if(lastTouch && e.changedTouches.length===1){
+    const t=e.changedTouches[0];
+    if(Math.abs(t.clientX-lastTouch.x)<5 && Math.abs(t.clientY-lastTouch.y)<5){
+      const rect=wrap.getBoundingClientRect();
+      const n=getNode(t.clientX-rect.left, t.clientY-rect.top);
+      if(n) openSidebar(n);
+    }
+  }
+});
+
+// === KEYBOARD SHORTCUTS ===
+document.addEventListener("keydown",e=>{
+  if(e.target.tagName==="INPUT") {
+    if(e.key==="Escape"){ e.target.blur(); clearSearch(); }
+    return;
+  }
+  if(e.key==="/" || (e.key==="k" && (e.ctrlKey||e.metaKey))){
+    e.preventDefault(); document.getElementById("search").focus();
+  }
+  if(e.key==="Escape"){
+    if(document.getElementById("help-overlay").classList.contains("show")) toggleHelp();
+    else if(selected) closeSidebar();
+  }
+  if(e.key==="?" && !e.shiftKey===false || e.key==="?"){ toggleHelp(); }
+  if(e.key==="f" || e.key==="F"){ fitView(); }
+});
+
+// === RESIZE ===
+function resizeCanvas(){
+  const rect=wrap.getBoundingClientRect();
+  cvs.width=rect.width; cvs.height=rect.height;
+}
+
+// === INIT ===
+initPositions();
+buildFilters();
+buildLegend();
+updateCount();
+window.addEventListener("resize",resizeCanvas);
+setTimeout(()=>{
+  resizeCanvas();
+  // Start entry animation
+  entryStartTime=performance.now();
+  requestAnimationFrame(gameLoop);
+  document.getElementById("loading").classList.add("hidden");
+  setTimeout(()=>document.getElementById("loading").remove(), 500);
+},100);
+</script>
+</body>
+</html>
